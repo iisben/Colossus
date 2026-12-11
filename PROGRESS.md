@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M10 complete — MOTION: auto-pan / rotary + Doppler, width breathing, motion filter, 2 LFOs + envelope, 8-slot mod matrix; 65 tests pass.
+**Status:** M11 complete — IMPACT: aligned hit detector, sub drop, reverb tail boost, post-hit contrast, Braam mode; 71 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -12,7 +12,7 @@
 - [x] M8 LOUDNESS
 - [x] M9 TIME
 - [x] M10 MOTION + mod matrix
-- [ ] M11 IMPACT
+- [x] M11 IMPACT
 - [ ] M12 Convolution + generated IRs
 - [ ] M13 Macro layer + tuning
 - [ ] M14 UI

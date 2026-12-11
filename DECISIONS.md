@@ -75,3 +75,9 @@
 - Envelope source: 5 ms peak detector -> dB -> 0..1 between Sensitivity floor (-24..-60 dB) and -6 dBFS -> attack/release smoothing on that value.
 - MOTION order: filter (SVF, tap cross-fade per type, per-sample cutoff interpolation) -> breathing (side gain only, mono sum untouched) -> Doppler -> pan -> rotary rear colour.
 - Rotary = auto-pan path + rear darkening/-3 dB + optional Doppler d = dd(1 - cos), dd = min(5 ms, 0.017/w) -> ~30 cents swing; Doppler delay is unreported wet delay.
+- IMPACT detector reads the shared analysis through the latency-aligned view: sub drop / boost / duck line up with the hit in the wet path, never before it.
+- Hit = fast-envelope rise over 10 ms > 15..6 dB (Sensitivity) AND absolute jump > -20..-45 dBFS; re-arm under 3 dB rise; >= 60 ms apart (fades/swells do not fire).
+- Sub drop: sine, log-pitch curve Start->End ((1-t)^2 exponent, fastest at first), 3 ms attack, (1-t)^1.5 decay, -6 dBFS peak at 100 % scaled by hit strength, 15 Hz HP; phase-continuous retriggers.
+- Tail boost pushes SPACE input gain (x2) and decay (x1.6) at a hit, relaxing with a 0.4 s time constant (per control tick).
+- Contrast ducks only SPACE's reverb/delay wet (not the direct hit), up to -20 dB, hold = release = half the Contrast Time.
+- Braam = floors/ceilings via ParamEngine (-1 Oct >= 70 %, distortion >= 45 %, drive >= 60 %, tone <= 1.4 kHz, decay >= 9 s, size >= 75, space mix >= 35 %, high decay <= 0.35x) and forces THICKNESS + reverb on while engaged.

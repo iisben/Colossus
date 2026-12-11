@@ -21,6 +21,7 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
     timeMod.prepare (fs);
     modMatrix.prepare (fs, kTick);
     motion.prepare (fs);
+    impact.prepare (fs);
     safety.prepare (fs, kTick);
 
     // Only oversampling + look-ahead contribute latency (spec: fixed, <= 10 ms).
@@ -56,6 +57,9 @@ void Engine::reset()
     timeMod.reset();
     modMatrix.reset();
     motion.reset();
+    impact.reset();
+    braamActive = false;
+    params.clearLimits();
     safety.reset();
     inGain.reset (dbToGain (params.get (P::inTrim)));
     outGain.reset (dbToGain (params.get (P::outGain)));
@@ -70,8 +74,9 @@ void Engine::reset()
 
 void Engine::controlTick() noexcept
 {
-    // Offsets for this tick first (from last tick's settings), then smoothing.
+    // Offsets / limits for this tick first (from last tick's settings), then smoothing.
     modMatrix.apply (params, params.on (P::moOn), play.bpm);
+    applyBraam (params.on (P::imOn) && params.on (P::imBraam));
     params.update();
 
     inGain.set (dbToGain (params.get (P::inTrim)), kTick);
@@ -80,10 +85,12 @@ void Engine::controlTick() noexcept
     bypass.setTarget (forceBypass || params.on (P::bypass));
 
     weight.updateControl (params, params.on (P::wOn));
-    thickness.updateControl (params, params.on (P::tOn));
+    thickness.updateControl (params, params.on (P::tOn) || braamActive);
     loudness.updateControl (params, params.on (P::lOn));
     width.updateControl (params, params.on (P::wdOn));
-    space.updateControl (params, params.on (P::sOn), params.on (P::dOn), play.bpm, impactToSpace);
+    impact.updateControl (params, params.on (P::imOn));
+    impactToSpace = impact.spaceControl();
+    space.updateControl (params, params.on (P::sOn) || braamActive, params.on (P::dOn), play.bpm, impactToSpace);
     timeMod.updateControl (params, params.on (P::tmOn));
     motion.updateControl (params, params.on (P::moOn));
 
@@ -108,6 +115,29 @@ void Engine::process (float* L, float* R, int numSamples, bool hostBypass, const
         pos += len;
         tickPos = (tickPos + len) % kTick;
     }
+}
+
+// Braam: one switch that forces an octave-down layer, parallel distortion and
+// a long, dark tail, as floors / ceilings on the user's values (smoothed, and
+// released when Braam is switched off).
+void Engine::applyBraam (bool on) noexcept
+{
+    if (on == braamActive)
+        return;
+    braamActive = on;
+    params.clearLimits();
+    if (! on)
+        return;
+    auto floorAt = [&] (P p, float v) { params.setFloor (p, toNormalised (spec (p), v)); };
+    auto ceilAt = [&] (P p, float v) { params.setCeiling (p, toNormalised (spec (p), v)); };
+    floorAt (P::tOctM1, 70.0f);
+    floorAt (P::tDistAmt, 45.0f);
+    floorAt (P::tDistDrive, 60.0f);
+    ceilAt (P::tDistTone, 1400.0f);
+    floorAt (P::sDecay, 9.0f);
+    floorAt (P::sSize, 75.0f);
+    floorAt (P::sMix, 35.0f);
+    ceilAt (P::sHiMult, 0.35f);
 }
 
 void Engine::processChunk (float* L, float* R, int n) noexcept
@@ -146,6 +176,7 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     space.process (L, R, n, postView);
     timeMod.process (L, R, n);
     motion.process (L, R, n);
+    impact.process (L, R, n, postView);   // sub drop summed just before SAFETY
     safety.processWet (L, R, n);
 
     // ---- global dry/wet (dry delayed by the wet path latency) ------------

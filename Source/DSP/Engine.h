@@ -14,6 +14,7 @@
 #include "Time/TimeModule.h"
 #include "Motion/ModMatrix.h"
 #include "Motion/MotionModule.h"
+#include "Impact/ImpactModule.h"
 
 namespace colossus
 {
@@ -47,6 +48,7 @@ private:
     void controlTick() noexcept;
     void processChunk (float* L, float* R, int n) noexcept;
     void updateMeters (const float* L, const float* R, int n, bool input) noexcept;
+    void applyBraam (bool on) noexcept;
 
     ParamEngine& params;
     Meters& meters;
@@ -75,6 +77,8 @@ private:
     TimeModule timeMod;
     ModMatrix modMatrix;
     MotionModule motion;
+    ImpactModule impact;
+    bool braamActive = false;
     SpaceImpactControl impactToSpace;
     SafetyModule safety;
 

@@ -14,6 +14,7 @@ namespace colossus
 struct SpaceImpactControl
 {
     float sendBoost = 0.0f;   // 0..1 momentary reverb send / decay boost
+    float wetDuck = 1.0f;     // post-hit contrast: gain on the reverb / delay wet
 };
 
 // SPACE: delay -> pre-delay -> early reflections + late reverb (FDN or

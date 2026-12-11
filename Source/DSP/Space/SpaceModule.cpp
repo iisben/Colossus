@@ -221,7 +221,7 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
 
     const float m = pe.get (P::sMix) * 0.01f;
     dryGain.set (std::min (1.0f, 2.0f * (1.0f - m)) * (1.0f - 0.55f * dist), kTick);
-    wetGain.set (std::min (1.0f, 2.0f * m), kTick);
+    wetGain.set (std::min (1.0f, 2.0f * m) * std::clamp (impact.wetDuck, 0.0f, 1.0f), kTick);
     lateGain.set (norm * bloom, kTick);
     plateGain.set (pnorm * bloom, kTick);
     erGain.set (pe.get (P::sErLevel) * 0.01f * (1.0f + 0.5f * dist) * 0.9f * (1.0f - freezeAmt), kTick);
