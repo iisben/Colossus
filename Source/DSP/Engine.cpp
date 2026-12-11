@@ -1,0 +1,178 @@
+#include "Engine.h"
+
+namespace colossus
+{
+using namespace dsp;
+
+void Engine::prepare (double sampleRate, int, bool nonRealtime)
+{
+    fs = sampleRate;
+    offline = nonRealtime;
+    params.prepare (fs, kTick);
+
+    inLoud.prepare (fs);
+    bypass.prepare (fs, 20.0f);
+    safety.prepare (fs, kTick);
+
+    // Only oversampling + look-ahead contribute latency (spec: fixed, <= 10 ms).
+    preMixLatency = 0;
+    latency = preMixLatency + safety.getOutputLatency();
+
+    dryL.prepare (preMixLatency + kTick + 4);
+    dryR.prepare (preMixLatency + kTick + 4);
+    byL.prepare (latency + kTick + 4);
+    byR.prepare (latency + kTick + 4);
+    corrA = onePoleCoeff (0.3f, fs);
+    reset();
+}
+
+void Engine::reset()
+{
+    params.reset();
+    tickPos = 0;
+    inLoud.reset();
+    dryL.reset();
+    dryR.reset();
+    byL.reset();
+    byR.reset();
+    safety.reset();
+    inGain.reset (dbToGain (params.get (P::inTrim)));
+    outGain.reset (dbToGain (params.get (P::outGain)));
+    mixRamp.reset (params.get (P::mix) * 0.01f);
+    bypass.setTarget (params.on (P::bypass));
+    bypass.snap();
+    for (int c = 0; c < 2; ++c)
+        inPk[c] = inSq[c] = outPk[c] = outSq[c] = 0.0f;
+    meterCount = 0;
+    cLR = cLL = cRR = 0.0f;
+}
+
+void Engine::controlTick() noexcept
+{
+    params.update();
+
+    inGain.set (dbToGain (params.get (P::inTrim)), kTick);
+    outGain.set (dbToGain (params.get (P::outGain)), kTick);
+    mixRamp.set (params.get (P::mix) * 0.01f, kTick);
+    bypass.setTarget (forceBypass || params.on (P::bypass));
+
+    const int maxLog2 = maxOversamplingLog2 (fs);
+    const int osTarget = offline ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);
+    safety.updateControl (params, osTarget, inLoud);
+
+    const double decay = params.get (P::sDecay) * std::max (1.0f, params.get (P::sLoMult));
+    tailSeconds.store (std::min (120.0, 2.0 * decay + 1.0));
+}
+
+void Engine::process (float* L, float* R, int numSamples, bool hostBypass, const PlayInfo& info) noexcept
+{
+    forceBypass = hostBypass;
+    play = info;
+    int pos = 0;
+    while (pos < numSamples)
+    {
+        if (tickPos == 0)
+            controlTick();
+        const int len = std::min (numSamples - pos, kTick - tickPos);
+        processChunk (L + pos, R + pos, len);
+        pos += len;
+        tickPos = (tickPos + len) % kTick;
+    }
+}
+
+void Engine::processChunk (float* L, float* R, int n) noexcept
+{
+    // Raw input feeds the latency-matched bypass path.
+    for (int i = 0; i < n; ++i)
+    {
+        byL.push (L[i]);
+        byR.push (R[i]);
+    }
+
+    // Input trim; the trimmed signal is the phase-aligned dry path.
+    for (int i = 0; i < n; ++i)
+    {
+        const float g = inGain.next();
+        L[i] *= g;
+        R[i] *= g;
+        inLoud.process (L[i], R[i]);
+        dryL.push (L[i]);
+        dryR.push (R[i]);
+    }
+    updateMeters (L, R, n, true);
+
+    // ---- wet chain -------------------------------------------------------
+    safety.processWet (L, R, n);
+
+    // ---- global dry/wet (dry delayed by the wet path latency) ------------
+    for (int i = 0; i < n; ++i)
+    {
+        const int d = preMixLatency + (n - 1 - i);
+        const float m = mixRamp.next();
+        const float g = outGain.next();
+        L[i] = g * (dryL.read (d) + m * (L[i] - dryL.read (d)));
+        R[i] = g * (dryR.read (d) + m * (R[i] - dryR.read (d)));
+    }
+
+    // ---- output protection: oversampled soft clip + look-ahead limiter ---
+    safety.processOutput (L, R, n);
+
+    // ---- host / parameter bypass, latency compensated ---------------------
+    if (! bypass.idle())
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            const float b = bypass.next();
+            const int d = latency + (n - 1 - i);
+            L[i] += b * (byL.read (d) - L[i]);
+            R[i] += b * (byR.read (d) - R[i]);
+        }
+    }
+
+    updateMeters (L, R, n, false);
+}
+
+void Engine::updateMeters (const float* L, const float* R, int n, bool input) noexcept
+{
+    float* pk = input ? inPk : outPk;
+    float* sq = input ? inSq : outSq;
+    for (int i = 0; i < n; ++i)
+    {
+        pk[0] = std::max (pk[0], std::abs (L[i]));
+        pk[1] = std::max (pk[1], std::abs (R[i]));
+        sq[0] += L[i] * L[i];
+        sq[1] += R[i] * R[i];
+    }
+    if (input)
+        return;
+
+    for (int i = 0; i < n; ++i)
+    {
+        cLR = L[i] * R[i] + corrA * (cLR - L[i] * R[i]);
+        cLL = L[i] * L[i] + corrA * (cLL - L[i] * L[i]);
+        cRR = R[i] * R[i] + corrA * (cRR - R[i] * R[i]);
+        if ((++scopeDecim & 1) == 0)
+            meters.scope.push (L[i], R[i]);
+        meters.spectrum.push (L[i], R[i]);
+    }
+
+    meterCount += n;
+    if (meterCount >= 1024)
+    {
+        const float inv = 1.0f / (float) meterCount;
+        for (size_t c = 0; c < 2; ++c)
+        {
+            meters.inPeak[c].store (inPk[c]);
+            meters.outPeak[c].store (outPk[c]);
+            meters.inRms[c].store (std::sqrt (inSq[c] * inv));
+            meters.outRms[c].store (std::sqrt (outSq[c] * inv));
+            inPk[c] = outPk[c] = inSq[c] = outSq[c] = 0.0f;
+        }
+        const float den = std::sqrt (cLL * cRR);
+        meters.correlation.store (den > 1.0e-9f ? juce::jlimit (-1.0f, 1.0f, cLR / den) : 1.0f);
+        meters.limiterGainDb.store (safety.takeLimiterGainDb());
+        meters.autoGainDb.store (safety.getAutoGainDb());
+        meterCount = 0;
+    }
+}
+} // namespace colossus
