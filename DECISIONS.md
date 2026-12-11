@@ -18,3 +18,8 @@
 - Oversampled sections pad lower factors to the highest allowed factor's latency and switch factor via a warm-up + 10 ms crossfade — latency never changes at run time.
 - Output gain applies after the dry/wet mix (both paths) and before the limiter; dry path is taken after input trim.
 - Host bypass is a real parameter with latency-compensated crossfade; processBlockBypassed also delays by the latency.
+- WIDTH injects all added width (Haas, decorrelation) into the SIDE channel only — mono fold-down (L+R) is mathematically unchanged; verified by a mid-null test.
+- Decorrelated signal = difference of two filters (two velvet sequences sharing a cancelling first tap, or two random all-pass cascades) — no panned direct copy, and the all-pass version leaves bass untouched.
+- Haas offered in two modes: Mono-safe (delayed mid into side, default) and Classic (delay right channel, not mono-safe).
+- Frequency-dependent width uses a complementary 2nd-order split of the side (exact sum when low = high width).
+- Shared transient splitter = fast/slow envelope ratio (SPL-style); analysis frames stored in a ring and read latency-aligned by later stages.

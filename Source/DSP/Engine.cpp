@@ -12,11 +12,15 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
 
     inLoud.prepare (fs);
     bypass.prepare (fs, 20.0f);
+    splitter.prepare (fs);
+    width.prepare (fs);
     safety.prepare (fs, kTick);
 
     // Only oversampling + look-ahead contribute latency (spec: fixed, <= 10 ms).
-    preMixLatency = 0;
+    analysisLag = 0;
+    preMixLatency = analysisLag;
     latency = preMixLatency + safety.getOutputLatency();
+    analysis.prepare (analysisLag + 64);
 
     dryL.prepare (preMixLatency + kTick + 4);
     dryR.prepare (preMixLatency + kTick + 4);
@@ -35,6 +39,9 @@ void Engine::reset()
     dryR.reset();
     byL.reset();
     byR.reset();
+    splitter.reset();
+    analysis.reset();
+    width.reset();
     safety.reset();
     inGain.reset (dbToGain (params.get (P::inTrim)));
     outGain.reset (dbToGain (params.get (P::outGain)));
@@ -55,6 +62,8 @@ void Engine::controlTick() noexcept
     outGain.set (dbToGain (params.get (P::outGain)), kTick);
     mixRamp.set (params.get (P::mix) * 0.01f, kTick);
     bypass.setTarget (forceBypass || params.on (P::bypass));
+
+    width.updateControl (params, params.on (P::wdOn));
 
     const int maxLog2 = maxOversamplingLog2 (fs);
     const int osTarget = offline ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);
@@ -101,7 +110,14 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     }
     updateMeters (L, R, n, true);
 
+    // Shared transient/tonal analysis of the (trimmed) input.
+    analysis.beginChunk();
+    for (int i = 0; i < n; ++i)
+        analysis.write (splitter.process (L[i], R[i]));
+    const AnalysisView postView { &analysis, analysisLag };
+
     // ---- wet chain -------------------------------------------------------
+    width.process (L, R, n, postView);
     safety.processWet (L, R, n);
 
     // ---- global dry/wet (dry delayed by the wet path latency) ------------

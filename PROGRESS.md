@@ -1,10 +1,10 @@
 # COLOSSUS — progress
 
-**Status:** M2 complete — ~220 parameters, smoothing, state, latency-compensated dry/wet, SAFETY output stage; 10 core tests pass.
+**Status:** M3 complete — WIDTH (M/S, freq-width, Haas, velvet + all-pass decorrelators, transient guard) + shared transient splitter; 14 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
-- [ ] M3 WIDTH
+- [x] M3 WIDTH
 - [ ] M4 SPACE core (FDN, ER, pre-delay, damping, distance, ducking)
 - [ ] M5 Shimmer, Freeze, Dattorro plate, gate, swell, delay
 - [ ] M6 WEIGHT

@@ -5,6 +5,8 @@
 #include "Params/ParamEngine.h"
 #include "Shared/Meters.h"
 #include "Safety/SafetyModule.h"
+#include "Analysis/TransientSplitter.h"
+#include "Width/WidthModule.h"
 
 namespace colossus
 {
@@ -54,6 +56,11 @@ private:
     LoudnessMeter inLoud;
     dsp::DelayLine dryL, dryR, byL, byR;
 
+    TransientSplitter splitter;
+    AnalysisRing analysis;
+    int analysisLag = 0;   // latency of the stages before the post-THICKNESS modules
+
+    WidthModule width;
     SafetyModule safety;
 
     // Metering accumulators.
