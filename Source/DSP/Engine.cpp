@@ -19,6 +19,8 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
     width.prepare (fs);
     space.prepare (fs);
     timeMod.prepare (fs);
+    modMatrix.prepare (fs, kTick);
+    motion.prepare (fs);
     safety.prepare (fs, kTick);
 
     // Only oversampling + look-ahead contribute latency (spec: fixed, <= 10 ms).
@@ -52,6 +54,8 @@ void Engine::reset()
     width.reset();
     space.reset();
     timeMod.reset();
+    modMatrix.reset();
+    motion.reset();
     safety.reset();
     inGain.reset (dbToGain (params.get (P::inTrim)));
     outGain.reset (dbToGain (params.get (P::outGain)));
@@ -66,6 +70,8 @@ void Engine::reset()
 
 void Engine::controlTick() noexcept
 {
+    // Offsets for this tick first (from last tick's settings), then smoothing.
+    modMatrix.apply (params, params.on (P::moOn), play.bpm);
     params.update();
 
     inGain.set (dbToGain (params.get (P::inTrim)), kTick);
@@ -79,6 +85,7 @@ void Engine::controlTick() noexcept
     width.updateControl (params, params.on (P::wdOn));
     space.updateControl (params, params.on (P::sOn), params.on (P::dOn), play.bpm, impactToSpace);
     timeMod.updateControl (params, params.on (P::tmOn));
+    motion.updateControl (params, params.on (P::moOn));
 
     const int maxLog2 = maxOversamplingLog2 (fs);
     const int osTarget = offline ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);
@@ -123,6 +130,7 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
         dryR.push (R[i]);
     }
     updateMeters (L, R, n, true);
+    modMatrix.pushEnvelope (L, R, n);
 
     // Shared transient/tonal analysis of the (trimmed) input.
     analysis.beginChunk();
@@ -137,6 +145,7 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     width.process (L, R, n, postView);
     space.process (L, R, n, postView);
     timeMod.process (L, R, n);
+    motion.process (L, R, n);
     safety.processWet (L, R, n);
 
     // ---- global dry/wet (dry delayed by the wet path latency) ------------

@@ -69,3 +69,9 @@
 - Window/mode changes: spectral texture fades out 40 ms, reconfigures on a control-tick boundary, rebuilds from silence.
 - Granular: 5 s stereo ring, 48 voices, Hann grains, jittered onsets, each grain reads L or R at random, pitch range clamped -36..+24 st, dense clouds normalised by sqrt(0.375*overlap).
 - Resonator: per-note feedback combs (L/R -/+1.5 cents), loop low-pass relative to pitch (brightness), phase-delay tuning compensation, soft clip in loop; Dark Cluster = 0,1,6,7; Phrygian = full mode (7 notes).
+- Modulation offsets are added after parameter smoothing (base + macro are smoothed; LFO/env shapes pass intact); floors/ceilings bound both.
+- Mod matrix is part of MOTION (inactive when mo_on is off); offset = source x amount x Mod Depth in the normalised domain (100 %/100 % = full range).
+- LFOs run at control rate (32 samples) with a 4 ms slew (square/S&H never click); free-running phase; sync uses host BPM only (no PPQ phase lock).
+- Envelope source: 5 ms peak detector -> dB -> 0..1 between Sensitivity floor (-24..-60 dB) and -6 dBFS -> attack/release smoothing on that value.
+- MOTION order: filter (SVF, tap cross-fade per type, per-sample cutoff interpolation) -> breathing (side gain only, mono sum untouched) -> Doppler -> pan -> rotary rear colour.
+- Rotary = auto-pan path + rear darkening/-3 dB + optional Doppler d = dd(1 - cos), dd = min(5 ms, 0.017/w) -> ~30 cents swing; Doppler delay is unreported wet delay.

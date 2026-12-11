@@ -63,18 +63,21 @@ void ParamEngine::update()
             lastRawN[ui] = toNormalised (s, r);
         }
 
-        const float target = juce::jlimit (floorN[ui], juce::jmax (floorN[ui], ceilN[ui]),
-                                           juce::jlimit (0.0f, 1.0f, lastRawN[ui] + macroOff[ui] + modOff[ui]));
+        // Base + macro offsets are smoothed; modulation is added after the
+        // smoother so LFOs keep their shape (sources are already smooth).
+        const float lo = floorN[ui], hi = juce::jmax (floorN[ui], ceilN[ui]);
+        const float target = juce::jlimit (lo, hi, juce::jlimit (0.0f, 1.0f, lastRawN[ui] + macroOff[ui]));
         const float diff = target - curN[ui];
         if (first)
-        {
             curN[ui] = target;
-            eff[ui] = fromNormalised (s, target);
-        }
         else if (std::abs (diff) > 1.0e-6f)
-        {
             curN[ui] = std::abs (diff) < 2.0e-5f ? target : curN[ui] + diff * alpha[ui];
-            eff[ui] = fromNormalised (s, curN[ui]);
+
+        const float e = juce::jlimit (lo, hi, juce::jlimit (0.0f, 1.0f, curN[ui] + modOff[ui]));
+        if (first || e != effN[ui])
+        {
+            effN[ui] = e;
+            eff[ui] = fromNormalised (s, e);
         }
     }
     first = false;

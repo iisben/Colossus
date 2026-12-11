@@ -12,6 +12,8 @@
 #include "Width/WidthModule.h"
 #include "Space/SpaceModule.h"
 #include "Time/TimeModule.h"
+#include "Motion/ModMatrix.h"
+#include "Motion/MotionModule.h"
 
 namespace colossus
 {
@@ -71,6 +73,8 @@ private:
     WidthModule width;
     SpaceModule space;
     TimeModule timeMod;
+    ModMatrix modMatrix;
+    MotionModule motion;
     SpaceImpactControl impactToSpace;
     SafetyModule safety;
 

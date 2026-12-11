@@ -48,7 +48,7 @@ public:
 
 private:
     std::array<std::atomic<float>*, kNumParams> raw {};
-    std::array<float, kNumParams> eff {}, curN {}, lastRaw {}, lastRawN {}, macroOff {}, modOff {}, floorN {}, ceilN {}, alpha {}, smoothSeconds {};
+    std::array<float, kNumParams> eff {}, effN {}, curN {}, lastRaw {}, lastRawN {}, macroOff {}, modOff {}, floorN {}, ceilN {}, alpha {}, smoothSeconds {};
     double fs = 48000.0;
     int interval = 32;
     bool first = true;

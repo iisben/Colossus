@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M9 complete — TIME: PaulStretch / MultiRes spectral blur + freeze, granular cloud, tuned resonator bank (wet-only, no latency); 58 tests pass.
+**Status:** M10 complete — MOTION: auto-pan / rotary + Doppler, width breathing, motion filter, 2 LFOs + envelope, 8-slot mod matrix; 65 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -11,7 +11,7 @@
 - [x] M7 THICKNESS
 - [x] M8 LOUDNESS
 - [x] M9 TIME
-- [ ] M10 MOTION + mod matrix
+- [x] M10 MOTION + mod matrix
 - [ ] M11 IMPACT
 - [ ] M12 Convolution + generated IRs
 - [ ] M13 Macro layer + tuning

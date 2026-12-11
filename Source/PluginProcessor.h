@@ -42,6 +42,8 @@ public:
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState apvts;
     colossus::Meters meters;
+    // Effective (macro + modulation) parameter values, for the UI and tests.
+    const colossus::ParamEngine& getParamEngine() const noexcept { return paramEngine; }
 
 private:
     void runEngine (juce::AudioBuffer<float>&, bool bypassed);
