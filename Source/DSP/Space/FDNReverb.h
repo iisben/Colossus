@@ -56,7 +56,7 @@ private:
     int N = 16, matrix = 1;
     std::array<dsp::DelayLine, kMaxLines> lines;
     std::array<float, kMaxLines> baseLen {}, gMid {}, rLo {}, rHi {}, lo1 {}, lo2 {}, hi1 {}, hi2 {};
-    std::array<float, kMaxLines> inL {}, inR {}, outLv {}, outRv {};
+    std::array<float, kMaxLines> inL {}, inR {}, outLv {}, outRv {}, dnLv {}, dnRv {};
     std::array<dsp::DriftLFO, kMaxLines> drift;
     std::array<dsp::Ramp, kMaxLines> mod;
     std::array<float, kMaxLines> modScale {};

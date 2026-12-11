@@ -59,6 +59,11 @@ void FDNReverb::setStructure (int numLines, int matrixType)
         const float osgn = (i % 3 == 2) ? -1.0f : 1.0f;
         outLv[(size_t) i] = left ? osgn * inNorm : 0.0f;
         outRv[(size_t) i] = left ? 0.0f : osgn * inNorm;
+        // Second shimmer subspace (dual mode): same supports, alternating
+        // signs, so it is orthogonal to both output vectors.
+        const float alt = (i % 2 == 0) ? 1.0f : -1.0f;
+        dnLv[(size_t) i] = outLv[(size_t) i] * alt;
+        dnRv[(size_t) i] = outRv[(size_t) i] * alt;
     }
 }
 
@@ -96,7 +101,8 @@ void FDNReverb::setControl (const FDNControl& c)
     {
         const float d = baseLen[(size_t) i] * c.scale;
         auto g = [&] (float t) { return std::pow (10.0f, -3.0f * d / (t * (float) fs)); };
-        const float gm = lerp (g (tMid), frozenGain, fz);
+        const float gm0 = g (tMid);
+        const float gm = lerp (gm0, frozenGain, fz);
         float gl = lerp (g (tLo), frozenGain, fz);
         float gh = lerp (g (tHi), frozenGain, fz);
         // Stability guard: the shelves can only combine boosts where both bands
@@ -111,7 +117,7 @@ void FDNReverb::setControl (const FDNControl& c)
         gMid[(size_t) i] = gm;
         rLo[(size_t) i] = std::sqrt (gl / gm);   // per shelf stage (two stages)
         rHi[(size_t) i] = std::sqrt (gh / gm);
-        sum += gm;
+        sum += gm0;   // un-frozen gain: level normalisation must not follow freeze
     }
     meanGain = sum / (float) N;
     aLo = std::exp (-kTwoPi * std::min (c.loX, 0.45f * (float) fs) / (float) fs);
@@ -221,7 +227,9 @@ void FDNReverb::process (const float* xL, const float* xR, float* outL, float* o
         else
             householder (a.data());
 
-        // Shimmer: replace a share of the output subspace by its pitch-shifted copy.
+        // Shimmer: replace a share of the output subspace by its pitch-shifted
+        // copy.  Dual mode shifts a second, orthogonal subspace down, so each
+        // direction is replaced independently (still non-expansive).
         const float sh = shimRamp.next();
         if (sh > 1.0e-4f)
         {
@@ -231,15 +239,23 @@ void FDNReverb::process (const float* xL, const float* xR, float* outL, float* o
                 uL += outLv[(size_t) i] * a[(size_t) i];
                 uR += outRv[(size_t) i] * a[(size_t) i];
             }
-            float pL = shifters[0].process (uL), pR = shifters[1].process (uR);
-            if (shimMode == 1)
-            {
-                pL = 0.5f * (pL + shifters[2].process (uL));
-                pR = 0.5f * (pR + shifters[3].process (uR));
-            }
-            const float dL = 0.98f * sh * (pL - uL), dR = 0.98f * sh * (pR - uR);
+            const float dL = 0.98f * sh * (shifters[0].process (uL) - uL);
+            const float dR = 0.98f * sh * (shifters[1].process (uR) - uR);
             for (int i = 0; i < N; ++i)
                 a[(size_t) i] += outLv[(size_t) i] * dL + outRv[(size_t) i] * dR;
+            if (shimMode == 1)
+            {
+                float vL = 0.0f, vR = 0.0f;
+                for (int i = 0; i < N; ++i)
+                {
+                    vL += dnLv[(size_t) i] * a[(size_t) i];
+                    vR += dnRv[(size_t) i] * a[(size_t) i];
+                }
+                const float eL = 0.98f * sh * (shifters[2].process (vL) - vL);
+                const float eR = 0.98f * sh * (shifters[3].process (vR) - vR);
+                for (int i = 0; i < N; ++i)
+                    a[(size_t) i] += dnLv[(size_t) i] * eL + dnRv[(size_t) i] * eR;
+            }
         }
 
         for (int i = 0; i < N; ++i)

@@ -3,7 +3,9 @@
 #include "../Common/DSPCommon.h"
 #include "../Analysis/TransientSplitter.h"
 #include "FDNReverb.h"
+#include "DattorroPlate.h"
 #include "EarlyReflections.h"
+#include "StereoDelay.h"
 #include "Params/ParamEngine.h"
 
 namespace colossus
@@ -14,25 +16,28 @@ struct SpaceImpactControl
     float sendBoost = 0.0f;   // 0..1 momentary reverb send / decay boost
 };
 
-// SPACE: pre-delay -> early reflections + late reverb (FDN) -> wet tone
-// (Jot tonal correction, low/high cut, air absorption) -> width -> ducking.
+// SPACE: delay -> pre-delay -> early reflections + late reverb (FDN or
+// Dattorro plate, crossfaded on change; shimmer + freeze inside the loop)
+// -> wet tone (Jot tonal correction, low/high cut, air absorption) -> width
+// -> gate -> swell; + delay echoes -> ducking -> dry/wet.
 // Wet-only: its inherent delay is part of the effect and never reported.
 class SpaceModule
 {
 public:
     void prepare (double fs);
     void reset();
-    void updateControl (const ParamEngine& pe, bool engaged, double bpm, const SpaceImpactControl& impact);
+    void updateControl (const ParamEngine& pe, bool reverbOn, bool delayOn, double bpm, const SpaceImpactControl& impact);
     void process (float* L, float* R, int n, const AnalysisView& an) noexcept;
     float getTailSeconds() const noexcept { return tailSeconds; }
 
 private:
-    void resetState();
+    void resetReverb();
     void designFilters (float loMult, float hiMult, float loX, float hiX, float lowCut, float hiCut, float airHz, float directHz);
+    float swellStep (const AnalysisFrame& a) noexcept;
 
     double fs = 48000.0;
-    dsp::Enabler enable;
-    bool wasIdle = true;
+    dsp::Enabler enable, revEnable, dlyEnable;
+    bool wasIdle = true, revIdle = true, dlyIdle = true;
 
     dsp::DelayLine preL, preR;
     float preTarget = 0.0f, preCur = 0.0f, preA = 0.0f;
@@ -43,16 +48,35 @@ private:
     int fdnLines = 16, fdnMatrix = 1, pendLines = 16, pendMatrix = 1;
     float structFade = 1.0f, structStep = 0.001f;
 
+    DattorroPlate plate;
+    PlateControl plateCtl;
+    int algoTarget = 0;
+    float algoFade = 0.0f, algoStep = 0.001f;
+    bool fdnActive = true, plateActive = false;
+    float freezeAmt = 0.0f, freezeStep = 0.01f;
+
+    StereoDelay delay;
+    DelayControl dlyCtl;
+
     dsp::Biquad tcLo[2], tcHi[2];
     dsp::SVF lowCut[2], hiCut[2];
     dsp::OnePole air[2], direct[2];
     float dLoMult = -1, dHiMult = -1, dLoX = -1, dHiX = -1, dLowCut = -1, dHiCut = -1, dAir = -1, dDirect = -1;
     bool useDirectLP = false;
 
-    dsp::Ramp dryGain, wetGain, erGain, lateGain, wetWidth, duckAmt;
+    dsp::Ramp dryGain, wetGain, erGain, lateGain, plateGain, wetWidth, duckAmt, dlyLevel, dlySend;
     dsp::EnvFollower duckEnv;
 
-    std::array<float, dsp::kTick> pL {}, pR {}, eL {}, eR {}, rL {}, rR {};
+    // Gate (80s gated tail keyed by the dry input).
+    dsp::EnvFollower gateKey;
+    float gateThr = 0.03f, gateGain = 1.0f, gateAtt = 0.0f, gateRel = 0.0f, gateMix = 0.0f, gateMixTarget = 0.0f, gateMixStep = 0.001f;
+    int gateHold = 0, gateCount = 0;
+
+    // Swell (onset-retriggered rise of the reverb wet).
+    float swellPos = 1.0f, swellInc = 0.0f, swellFloor = 1.0f, swellGain = 1.0f, swellA = 0.0f;
+    bool swellArmed = true, swellGap = true;
+
+    std::array<float, dsp::kTick> pL {}, pR {}, eL {}, eR {}, rL {}, rR {}, qL {}, qR {}, dL {}, dR {};
     float tailSeconds = 5.0f;
 };
 } // namespace colossus

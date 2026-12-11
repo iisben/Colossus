@@ -1,12 +1,12 @@
 # COLOSSUS — progress
 
-**Status:** M4 complete — SPACE core: 8/16-line FDN (Hadamard/Householder, 3-band Jot decay, modulation), image-source ER, pre-delay (sync), distance, air absorption, ducking; 22 tests pass.
+**Status:** M5 complete — Dattorro plate (crossfaded with FDN), shimmer (single/dual/reverse) in both loops, click-free freeze, gate, swell, tempo delay (stereo/ping-pong/multitap); 31 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
 - [x] M3 WIDTH
 - [x] M4 SPACE core (FDN, ER, pre-delay, damping, distance, ducking)
-- [ ] M5 Shimmer, Freeze, Dattorro plate, gate, swell, delay
+- [x] M5 Shimmer, Freeze, Dattorro plate, gate, swell, delay
 - [ ] M6 WEIGHT
 - [ ] M7 THICKNESS
 - [ ] M8 LOUDNESS

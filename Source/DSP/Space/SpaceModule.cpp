@@ -9,6 +9,10 @@ namespace
 {
 constexpr float kMaxScale = 1.85f;
 constexpr float kMaxPredelayMs = 1000.0f;
+constexpr float kMaxDelaySeconds = 4.0f;
+// Plate wet level relative to the FDN for the same stationary input
+// (measured with pink noise, see SpaceTests "[.info]").
+constexpr float kPlateCal = 1.0f;
 
 float sizeToScale (float sizePct) noexcept
 {
@@ -20,24 +24,39 @@ void SpaceModule::prepare (double sampleRate)
 {
     fs = sampleRate;
     enable.prepare (fs, 25.0f);
+    revEnable.prepare (fs, 25.0f);
+    dlyEnable.prepare (fs, 25.0f);
     preL.prepare ((int) (kMaxPredelayMs * 0.001 * fs) + 8);
     preR.prepare ((int) (kMaxPredelayMs * 0.001 * fs) + 8);
     preA = onePoleCoeff (0.08f, fs);
     er.prepare (fs, kMaxScale);
     fdn.prepare (fs);
+    plate.prepare (fs);
+    delay.prepare (fs, kMaxDelaySeconds);
     structStep = 1.0f / (0.01f * (float) fs);
+    algoStep = 1.0f / (0.12f * (float) fs);
+    freezeStep = (float) kTick / (0.1f * (float) fs);
     duckEnv.set (0.005f, 0.25f, fs);
+    gateKey.set (0.0005f, 0.05f, fs);
+    gateAtt = onePoleCoeff (0.001f, fs);
+    gateRel = onePoleCoeff (0.03f, fs);
+    gateMixStep = 1.0f / (0.02f * (float) fs);
+    swellA = onePoleCoeff (0.012f, fs);
     dLoMult = dHiMult = dLoX = dHiX = dLowCut = dHiCut = dAir = dDirect = -1.0f;
     reset();
 }
 
-void SpaceModule::resetState()
+void SpaceModule::resetReverb()
 {
     preL.reset();
     preR.reset();
     preCur = preTarget;
     er.reset();
     fdn.reset();
+    plate.reset();
+    algoFade = (float) algoTarget;
+    fdnActive = algoTarget == 0;
+    plateActive = algoTarget == 1;
     for (int c = 0; c < 2; ++c)
     {
         tcLo[c].reset();
@@ -47,16 +66,28 @@ void SpaceModule::resetState()
         air[c].reset();
         direct[c].reset();
     }
-    duckEnv.reset();
     structFade = 1.0f;
+    gateKey.reset();
+    gateGain = 1.0f;
+    gateCount = 0;
+    swellPos = 1.0f;
+    swellGain = 1.0f;
+    swellArmed = swellGap = true;
 }
 
 void SpaceModule::reset()
 {
     enable.snap();
+    revEnable.snap();
+    dlyEnable.snap();
     wasIdle = ! enable.active();
-    resetState();
-    for (auto* r : { &dryGain, &wetGain, &erGain, &lateGain, &wetWidth, &duckAmt })
+    revIdle = ! revEnable.active();
+    dlyIdle = ! dlyEnable.active();
+    resetReverb();
+    delay.reset();
+    duckEnv.reset();
+    gateMix = gateMixTarget;
+    for (auto* r : { &dryGain, &wetGain, &erGain, &lateGain, &plateGain, &wetWidth, &duckAmt, &dlyLevel, &dlySend })
         r->reset (r->target);
 }
 
@@ -104,25 +135,34 @@ void SpaceModule::designFilters (float loMult, float hiMult, float loX, float hi
     }
 }
 
-void SpaceModule::updateControl (const ParamEngine& pe, bool engaged, double bpm, const SpaceImpactControl& impact)
+void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool delayOn, double bpm, const SpaceImpactControl& impact)
 {
-    enable.setTarget (engaged);
+    enable.setTarget (reverbOn || delayOn);
+    revEnable.setTarget (reverbOn);
+    dlyEnable.setTarget (delayOn);
 
     const float sizeN = pe.get (P::sSize) * 0.01f;
     const float dist = pe.get (P::sDistance) * 0.01f;
     const float damp = pe.get (P::sDamp) * 0.01f;
     const float scale = sizeToScale (pe.get (P::sSize));
+    const float beatMs = 60000.0f / (float) std::max (20.0, bpm);
 
     // Pre-delay (free or tempo-synced); distance pulls reflections closer.
     float preMs = pe.get (P::sPredelay);
     if (pe.on (P::sPdSync))
-        preMs = std::min (kMaxPredelayMs, noteDivisionBeats (pe.choice (P::sPdDiv)) * 60000.0f / (float) bpm);
+        preMs = std::min (kMaxPredelayMs, noteDivisionBeats (pe.choice (P::sPdDiv)) * beatMs);
     preMs *= 1.0f - 0.7f * dist;
     preTarget = std::min ((float) preL.capacity() - 2.0f, msToSamples (preMs, fs));
 
-    // Structure changes (line count / matrix) fade the wet out, switch, fade in.
+    // Structure changes (line count / matrix) fade the wet out, switch, fade in;
+    // an algorithm change crossfades the two engines.
     pendLines = pe.choice (P::sLines) == 0 ? 8 : 16;
     pendMatrix = pe.choice (P::sMatrix);
+    algoTarget = std::clamp (pe.choice (P::sAlgo), 0, 1);
+
+    // Freeze: crossfaded over 100 ms (loop gain -> 1, input -> 0).
+    const float fzTarget = pe.on (P::sFreeze) ? 1.0f : 0.0f;
+    freezeAmt += std::clamp (fzTarget - freezeAmt, -freezeStep, freezeStep);
 
     // Air absorption grows with size, distance and the damping amount.
     const float loMult = pe.get (P::sLoMult);
@@ -138,10 +178,30 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool engaged, double bpm
     fdnCtl.diffusion = pe.get (P::sDiff) * 0.01f;
     fdnCtl.modDepth = pe.get (P::sModDepth) * 0.01f;
     fdnCtl.modRate = pe.get (P::sModRate);
-    fdnCtl.freeze = 0.0f;
-    fdnCtl.shimmer = 0.0f;
+    fdnCtl.freeze = freezeAmt;
+    fdnCtl.shimmer = pe.get (P::sShimAmt) * 0.01f;
+    fdnCtl.shimMode = pe.choice (P::sShimMode);
+    fdnCtl.shimSemis1 = pe.get (P::sShimPitch);
+    fdnCtl.shimSemis2 = pe.get (P::sShimPitch2);
     fdnCtl.inputGain = 1.0f + 1.0f * boost;
     fdn.setControl (fdnCtl);
+
+    plateCtl.scale = 0.35f + 1.15f * sizeN;
+    plateCtl.rt60 = fdnCtl.rt60;
+    plateCtl.loMult = loMult;
+    plateCtl.hiMult = hiMult;
+    plateCtl.loX = fdnCtl.loX;
+    plateCtl.hiX = fdnCtl.hiX;
+    plateCtl.diffusion = fdnCtl.diffusion;
+    plateCtl.modDepth = fdnCtl.modDepth;
+    plateCtl.modRate = fdnCtl.modRate;
+    plateCtl.freeze = freezeAmt;
+    plateCtl.shimmer = fdnCtl.shimmer;
+    plateCtl.shimMode = fdnCtl.shimMode;
+    plateCtl.shimSemis1 = fdnCtl.shimSemis1;
+    plateCtl.shimSemis2 = fdnCtl.shimSemis2;
+    plateCtl.inputGain = fdnCtl.inputGain;
+    plate.setControl (plateCtl);
 
     er.setScale (0.25f + 1.2f * sizeN);
     er.setAbsorption (std::max (2500.0f, 11000.0f * (1.0f - 0.55f * damp * sizeN)));
@@ -152,100 +212,225 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool engaged, double bpm
     designFilters (loMult, hiMult, fdnCtl.loX, fdnCtl.hiX, pe.get (P::sLoCut), pe.get (P::sHiCut), airHz, directHz);
 
     // Level: normalise the late field so stationary input gives equal wet power
-    // whatever the decay (sqrt(N (1 - g^2) / 2)), then let long rooms bloom a little.
+    // whatever the decay (FDN: sqrt(N (1 - g^2) / 2); plate: sqrt(1 - g_trip)),
+    // then let long rooms bloom a little.
     const float g = fdn.getMeanLoopGain();
     const float norm = std::sqrt ((float) fdnLines * std::max (1.0e-4f, 1.0f - g * g) * 0.5f);
-    const float bloom = std::pow (std::max (0.2f, fdnCtl.rt60) / 2.0f, 0.12f);
+    const float pnorm = kPlateCal * std::sqrt (std::max (1.0e-4f, 1.0f - plate.getLoopGain()));
+    const float bloom = std::pow (std::max (0.2f, fdnCtl.rt60) / 2.0f, 0.12f) * (1.0f + 0.6f * dist);
 
     const float m = pe.get (P::sMix) * 0.01f;
     dryGain.set (std::min (1.0f, 2.0f * (1.0f - m)) * (1.0f - 0.55f * dist), kTick);
     wetGain.set (std::min (1.0f, 2.0f * m), kTick);
-    lateGain.set (norm * bloom * (1.0f + 0.6f * dist), kTick);
-    erGain.set (pe.get (P::sErLevel) * 0.01f * (1.0f + 0.5f * dist) * 0.9f, kTick);
+    lateGain.set (norm * bloom, kTick);
+    plateGain.set (pnorm * bloom, kTick);
+    erGain.set (pe.get (P::sErLevel) * 0.01f * (1.0f + 0.5f * dist) * 0.9f * (1.0f - freezeAmt), kTick);
     wetWidth.set (pe.get (P::sWidth) * 0.01f, kTick);
     duckAmt.set (pe.get (P::sDuck) * 0.01f, kTick);
     duckEnv.set (0.005f, pe.get (P::sDuckRel) * 0.001f, fs);
 
-    tailSeconds = fdnCtl.rt60 * std::max (1.0f, loMult) + preMs * 0.001f;
+    // Gate: 80s gated tail keyed by the dry input (hold, then a fast close).
+    gateMixTarget = pe.on (P::sGate) ? 1.0f : 0.0f;
+    gateThr = dbToGain (pe.get (P::sGateThr));
+    gateHold = (int) (pe.get (P::sGateHold) * 0.001f * (float) fs);
+
+    // Swell: after each onset the reverb wet rises from `floor` to unity.
+    const float sw = pe.get (P::sSwell) * 0.01f;
+    swellFloor = 1.0f - std::min (1.0f, 2.0f * sw);
+    swellInc = 1.0f / ((0.25f + 3.75f * std::pow (sw, 1.5f)) * (float) fs);
+
+    // Delay (tempo-synced or free); its echoes can feed the reverb.
+    dlyCtl.mode = pe.choice (P::dMode);
+    dlyCtl.timeMs = pe.on (P::dSync) ? noteDivisionBeats (pe.choice (P::dDiv)) * beatMs : pe.get (P::dTime);
+    dlyCtl.timeMs = std::min (dlyCtl.timeMs, kMaxDelaySeconds * 1000.0f - 10.0f);
+    dlyCtl.feedback = pe.get (P::dFb) * 0.01f;
+    dlyCtl.lowCut = pe.get (P::dLoCut);
+    dlyCtl.highCut = pe.get (P::dHiCut);
+    dlyCtl.mod = pe.get (P::dMod) * 0.01f;
+    delay.setControl (dlyCtl);
+    dlyLevel.set (pe.get (P::dLevel) * 0.01f, kTick);
+    dlySend.set (pe.get (P::dToVerb) * 0.01f, kTick);
+
+    float tail = 0.0f;
+    if (reverbOn)
+        tail = freezeAmt > 0.0f || fzTarget > 0.0f ? 120.0f : fdnCtl.rt60 * std::max (1.0f, loMult) + preMs * 0.001f;
+    if (delayOn)
+        tail = std::max (tail, delay.getTailSeconds() + (reverbOn && pe.get (P::dToVerb) > 0.0f ? fdnCtl.rt60 : 0.0f));
+    tailSeconds = tail;
 }
 
-void SpaceModule::process (float* L, float* R, int n, const AnalysisView&) noexcept
+float SpaceModule::swellStep (const AnalysisFrame& a) noexcept
+{
+    // Onsets: a sharp attack (fast/slow envelope ratio > 6 dB, re-armed below
+    // 2 dB) or a note entering after a gap (< -55 dBFS -> > -45 dBFS).
+    if (a.level < 0.0018f)
+        swellGap = true;
+    if (! swellArmed && a.ratioDb < 2.0f)
+        swellArmed = true;
+    if ((swellArmed && a.ratioDb > 6.0f && a.level > 0.003f) || (swellGap && a.level > 0.0056f))
+    {
+        swellPos = 0.0f;
+        swellArmed = swellGap = false;
+    }
+    swellPos = std::min (1.0f, swellPos + swellInc);
+    const float sm = swellPos * swellPos * (3.0f - 2.0f * swellPos);
+    const float target = swellFloor + (1.0f - swellFloor) * sm;
+    swellGain = target + swellA * (swellGain - target);
+    return swellGain;
+}
+
+void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) noexcept
 {
     if (enable.idle())
     {
-        wasIdle = true;
+        wasIdle = revIdle = dlyIdle = true;
         return;
     }
     if (wasIdle)
     {
-        resetState();
+        duckEnv.reset();
         wasIdle = false;
     }
 
-    // Pre-delay (smoothed, Hermite-interpolated).
-    for (int i = 0; i < n; ++i)
+    const bool revRun = ! revEnable.idle();
+    const bool dlyRun = ! dlyEnable.idle();
+    if (revRun && revIdle)
+        resetReverb();
+    revIdle = ! revRun;
+    if (dlyRun && dlyIdle)
+        delay.reset();
+    dlyIdle = ! dlyRun;
+
+    // Delay first: its echoes may be sent into the reverb.
+    if (dlyRun)
+        delay.process (L, R, dL.data(), dR.data(), n);
+    else
     {
-        preL.push (L[i]);
-        preR.push (R[i]);
-        preCur = preTarget + preA * (preCur - preTarget);
-        const float d = std::max (0.0f, preCur);
-        pL[(size_t) i] = d < 1.0f ? L[i] : preL.readHermite (d);
-        pR[(size_t) i] = d < 1.0f ? R[i] : preR.readHermite (d);
+        std::fill (dL.begin(), dL.begin() + n, 0.0f);
+        std::fill (dR.begin(), dR.begin() + n, 0.0f);
     }
 
-    // Early reflections, then the late field (fed with the pre-delayed signal
-    // plus a little ER for a natural build-up).
-    er.process (pL.data(), pR.data(), eL.data(), eR.data(), n);
-    for (int i = 0; i < n; ++i)
+    if (revRun)
     {
-        pL[(size_t) i] += 0.35f * eL[(size_t) i];
-        pR[(size_t) i] += 0.35f * eR[(size_t) i];
-    }
+        // Pre-delay (smoothed, Hermite-interpolated).
+        for (int i = 0; i < n; ++i)
+        {
+            preL.push (L[i]);
+            preR.push (R[i]);
+            preCur = preTarget + preA * (preCur - preTarget);
+            const float d = std::max (0.0f, preCur);
+            pL[(size_t) i] = d < 1.0f ? L[i] : preL.readHermite (d);
+            pR[(size_t) i] = d < 1.0f ? R[i] : preR.readHermite (d);
+        }
 
-    // Line-count / matrix change: fade out, switch, reset, fade in.
-    if (pendLines != fdnLines || pendMatrix != fdnMatrix)
-    {
-        if (structFade <= 0.0f)
+        // Early reflections, then the late field (fed with the pre-delayed
+        // signal, a little ER for a natural build-up and the delay send).
+        er.process (pL.data(), pR.data(), eL.data(), eR.data(), n);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto ui = (size_t) i;
+            const float send = dlySend.next();
+            pL[ui] += 0.35f * eL[ui] + send * dL[ui];
+            pR[ui] += 0.35f * eR[ui] + send * dR[ui];
+        }
+
+        // Line-count / matrix change: fade out, switch, reset, fade in.
+        if ((pendLines != fdnLines || pendMatrix != fdnMatrix) && structFade <= 0.0f)
         {
             fdnLines = pendLines;
             fdnMatrix = pendMatrix;
             fdn.setStructure (fdnLines, fdnMatrix);
             fdn.reset();
         }
+        // Algorithm change: start the incoming engine from silence, crossfade.
+        if (algoTarget == 0 && ! fdnActive)
+        {
+            fdn.reset();
+            fdnActive = true;
+        }
+        if (algoTarget == 1 && ! plateActive)
+        {
+            plate.reset();
+            plateActive = true;
+        }
+        if (fdnActive)
+            fdn.process (pL.data(), pR.data(), rL.data(), rR.data(), n);
+        if (plateActive)
+            plate.process (pL.data(), pR.data(), qL.data(), qR.data(), n);
     }
-    fdn.process (pL.data(), pR.data(), rL.data(), rR.data(), n);
 
+    const bool switching = pendLines != fdnLines || pendMatrix != fdnMatrix;
     for (int i = 0; i < n; ++i)
     {
         const auto ui = (size_t) i;
-        const bool switching = pendLines != fdnLines || pendMatrix != fdnMatrix;
-        structFade = switching ? std::max (0.0f, structFade - structStep) : std::min (1.0f, structFade + structStep);
+        float wl = 0.0f, wr = 0.0f;
 
-        float l = rL[ui], r = rR[ui];
-        l = tcHi[0].process (tcLo[0].process (l));
-        r = tcHi[1].process (tcLo[1].process (r));
-        const float lg = lateGain.next() * structFade, eg = erGain.next();
-        l = lg * l + eg * eL[ui];
-        r = lg * r + eg * eR[ui];
+        if (revRun)
+        {
+            structFade = switching ? std::max (0.0f, structFade - structStep) : std::min (1.0f, structFade + structStep);
+            algoFade = algoTarget == 1 ? std::min (1.0f, algoFade + algoStep) : std::max (0.0f, algoFade - algoStep);
+            const float lg = lateGain.next(), pg = plateGain.next();
+            const float wF = fdnActive ? std::sqrt (1.0f - algoFade) * lg * structFade : 0.0f;
+            const float wP = plateActive ? std::sqrt (algoFade) * pg : 0.0f;
+            float l = (fdnActive ? wF * rL[ui] : 0.0f) + (plateActive ? wP * qL[ui] : 0.0f);
+            float r = (fdnActive ? wF * rR[ui] : 0.0f) + (plateActive ? wP * qR[ui] : 0.0f);
+            l = tcHi[0].process (tcLo[0].process (l));
+            r = tcHi[1].process (tcLo[1].process (r));
+            const float eg = erGain.next();
+            l += eg * eL[ui];
+            r += eg * eR[ui];
 
-        l = air[0].lp (hiCut[0].processLP (lowCut[0].processHP (l)));
-        r = air[1].lp (hiCut[1].processLP (lowCut[1].processHP (r)));
+            l = air[0].lp (hiCut[0].processLP (lowCut[0].processHP (l)));
+            r = air[1].lp (hiCut[1].processLP (lowCut[1].processHP (r)));
 
-        float m, s;
-        toMS (l, r, m, s);
-        s *= wetWidth.next();
-        fromMS (m, s, l, r);
+            float m, s;
+            toMS (l, r, m, s);
+            s *= wetWidth.next();
+            fromMS (m, s, l, r);
 
-        // Ducking: the wet blooms in the gaps of the dry signal.
+            // Gate: open while the dry key is above threshold, hold, then close fast.
+            const float key = gateKey.process (std::max (std::abs (L[i]), std::abs (R[i])));
+            gateMix += std::clamp (gateMixTarget - gateMix, -gateMixStep, gateMixStep);
+            if (gateMix > 0.0f)
+            {
+                if (key > gateThr)
+                    gateCount = gateHold;
+                const bool open = gateCount > 0;
+                if (gateCount > 0)
+                    --gateCount;
+                const float tgt = open ? 1.0f : 0.0f;
+                gateGain = tgt + (open ? gateAtt : gateRel) * (gateGain - tgt);
+                const float gg = 1.0f + gateMix * (gateGain - 1.0f);
+                l *= gg;
+                r *= gg;
+            }
+
+            const float sg = swellStep (an[i]);
+            const float re = revEnable.next();
+            wl = l * sg * re;
+            wr = r * sg * re;
+        }
+        else
+        {
+            lateGain.next();
+            plateGain.next();
+            erGain.next();
+            wetWidth.next();
+        }
+
+        const float de = dlyEnable.next(), dlv = dlyLevel.next() * de;
+        wl += dlv * dL[ui];
+        wr += dlv * dR[ui];
+
+        // Ducking: reverb and echoes bloom in the gaps of the dry signal.
         const float env = duckEnv.process (std::max (std::abs (L[i]), std::abs (R[i])));
         const float da = duckAmt.next();
         if (da > 0.0f)
         {
-            const float envDb = gainToDb (env);
-            const float red = da * 30.0f * clamp01 ((envDb + 45.0f) / 35.0f);
+            const float red = da * 30.0f * clamp01 ((gainToDb (env) + 45.0f) / 35.0f);
             const float g = dbToGain (-red);
-            l *= g;
-            r *= g;
+            wl *= g;
+            wr *= g;
         }
 
         float dl = L[i], dr = R[i];
@@ -255,11 +440,19 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView&) noexc
             dr = direct[1].lp (dr);
         }
         const float dg = dryGain.next(), wg = wetGain.next();
-        const float outL = dg * dl + wg * l;
-        const float outR = dg * dr + wg * r;
+        const float outL = dg * dl + wg * wl;
+        const float outR = dg * dr + wg * wr;
         const float f = enable.next();
         L[i] += f * (outL - L[i]);
         R[i] += f * (outR - R[i]);
+    }
+
+    if (revRun)
+    {
+        if (algoTarget == 0 && algoFade <= 0.0f)
+            plateActive = false;
+        if (algoTarget == 1 && algoFade >= 1.0f)
+            fdnActive = false;
     }
 }
 } // namespace colossus

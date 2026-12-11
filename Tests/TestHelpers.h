@@ -274,6 +274,8 @@ struct RenderOptions
     double fs = 48000.0;
     int block = 256;
     bool monoInput = false;
+    // Called before every block with the block's first sample (automation).
+    std::function<void (ColossusAudioProcessor&, int)> onBlock {};
 };
 
 // Prepares a processor (after parameters are set, so smoothers start settled)
@@ -291,6 +293,8 @@ inline Stereo render (ColossusAudioProcessor& p, const Stereo& input, const Rend
         juce::AudioBuffer<float> view (out.getArrayOfWritePointers(), 2, pos, len);
         if (o.monoInput)
             view.clear (1, 0, len);
+        if (o.onBlock)
+            o.onBlock (p, pos);
         p.processBlock (view, midi);
     }
     return out;
@@ -439,6 +443,26 @@ inline double rt60 (const Stereo& ir, double fs, int start = 0)
 }
 
 // First index after which the signal stays below `db` dBFS.
+// Goertzel magnitude of one frequency (both channels), normalised by length.
+inline double toneLevel (const Stereo& b, double fs, double freq, int start, int len)
+{
+    const double coeff = 2.0 * std::cos (2.0 * juce::MathConstants<double>::pi * freq / fs);
+    double total = 0.0;
+    for (int ch = 0; ch < b.getNumChannels(); ++ch)
+    {
+        double s1 = 0.0, s2 = 0.0;
+        const float* x = b.getReadPointer (ch);
+        for (int i = start; i < start + len; ++i)
+        {
+            const double s0 = x[i] + coeff * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        total += s1 * s1 + s2 * s2 - coeff * s1 * s2;
+    }
+    return std::sqrt (std::max (0.0, total)) / len;
+}
+
 inline int settleIndex (const Stereo& b, double db)
 {
     const float thr = (float) std::pow (10.0, db / 20.0);

@@ -66,7 +66,7 @@ void Engine::controlTick() noexcept
     bypass.setTarget (forceBypass || params.on (P::bypass));
 
     width.updateControl (params, params.on (P::wdOn));
-    space.updateControl (params, params.on (P::sOn), play.bpm, impactToSpace);
+    space.updateControl (params, params.on (P::sOn), params.on (P::dOn), play.bpm, impactToSpace);
 
     const int maxLog2 = maxOversamplingLog2 (fs);
     const int osTarget = offline ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);

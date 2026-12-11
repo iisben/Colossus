@@ -30,3 +30,14 @@
 - Distance knob: dry -55 %, wet late +60 %, ER +50 %, pre-delay -70 %, direct-path HF roll-off to ~4.4 kHz, air absorption on the wet.
 - SPACE mix law: dry stays at unity up to 50 % (min(1, 2(1-m))), wet reaches unity at 50 % (min(1, 2m)) — reverb-style mix.
 - Changing FDN line count or matrix fades the wet out (10 ms), rebuilds, fades in — no clicks.
+- Plate tank sizes scale with Size (0.35–1.5x), decay per stage from RT60 (applied 4x per figure-8 trip); damping pole solved so the band at hiX decays with RT60 x hiMult.
+- FDN <-> plate change crossfades both engines (equal power, 120 ms); the incoming engine starts from silence.
+- Dual shimmer in the FDN shifts a second orthogonal subspace down instead of averaging up+down (averaging lost 3 dB per pass; summing would be expansive at LF).
+- Reverb level normalisation uses the un-frozen loop gain (freeze must not change the level).
+- Freeze ramps over 100 ms at control rate; early reflections are muted while frozen.
+- s_on = reverb on, d_on = delay on; SPACE is active if either is, sharing the SPACE mix (delay echoes are part of the wet bus).
+- Ping-pong takes the mono sum into the left line (classic); multitap = 4 taps at 1/4..4/4 of the time, alternately panned.
+- Delay loop filters sit on the line input (first repeat filtered too); soft saturator 2*tanh(x/2) is non-expansive.
+- Gate keyed by the dry input (0.5/50 ms follower), hold, 1 ms open / 30 ms close; affects the reverb only.
+- Swell = onset-retriggered rise (floor 1-2s, 0.25–4 s smoothstep) on the reverb wet; onsets = attack ratio >6 dB or entry after a gap.
+- Ducking applies to reverb and delay echoes together.

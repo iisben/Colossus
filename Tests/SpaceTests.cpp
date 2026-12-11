@@ -157,3 +157,231 @@ TEST_CASE ("Switching FDN lines and matrix is safe", "[space]")
     CHECK (allFinite (in));
     CHECK (peak (in) < 1.0f);
 }
+
+// ------------------------------------------------------------------ M5
+namespace
+{
+int sec (double s, double fs) { return (int) (s * fs); }
+} // namespace
+
+TEST_CASE ("Plate decay follows the Decay parameter", "[space][plate]")
+{
+    const double fs = 48000.0;
+    for (float t60 : { 1.0f, 3.0f })
+    {
+        auto m = spaceOnly();
+        m["s_algo"] = 1;
+        m["s_decay"] = t60;
+        auto out = renderWith (m, impulse (fs, t60 * 1.6 + 0.6, 0.25f), { fs, 256 });
+        const double measured = rt60 (out, fs, sec (0.16, fs));
+        INFO ("plate set " << t60 << " s, measured " << measured << " s");
+        CHECK (measured > 0.7 * t60);
+        CHECK (measured < 1.35 * t60);
+        CHECK (std::abs (correlation (out, sec (0.3, fs), sec (0.5, fs))) < 0.5);
+    }
+}
+
+TEST_CASE ("Plate tail settles and matches the FDN level", "[space][plate]")
+{
+    const double fs = 48000.0;
+    auto m = spaceOnly();
+    m["s_algo"] = 1;
+    m["s_decay"] = 2.5f;
+    auto out = renderWith (m, impulse (fs, 6.0, 0.5f), { fs, 256 });
+    CHECK (settleIndex (out, -90.0) < sec (0.1 + 2.0 * 2.5 + 0.1, fs));
+
+    auto noise = pinkNoise (fs, 3.0, 0.1f);
+    auto f = spaceOnly();
+    f["s_decay"] = 2.8f;
+    auto p = f;
+    p["s_algo"] = 1;
+    const double lf = rms (renderWith (f, noise, { fs, 256 }), sec (1.5, fs), sec (1.5, fs));
+    const double lp = rms (renderWith (p, noise, { fs, 256 }), sec (1.5, fs), sec (1.5, fs));
+    INFO ("FDN " << toDb (lf) << " dB, plate " << toDb (lp) << " dB");
+    CHECK (std::abs (toDb (lp / lf)) < 2.0);
+}
+
+TEST_CASE ("Shimmer adds the shifted octave and stays bounded", "[space][shimmer]")
+{
+    const double fs = 48000.0;
+    auto in = withSilence (sine (fs, 1.0, 220.0, 0.25f), fs, 5.0);
+    for (int algo : { 0, 1 })
+    {
+        auto base = spaceOnly();
+        base["s_algo"] = (float) algo;
+        base["s_decay"] = 6.0f;
+        auto dry = renderWith (base, in, { fs, 256 });
+        const double ref440 = toneLevel (dry, fs, 440.0, sec (1.5, fs), sec (1.5, fs));
+        for (int mode : { 0, 1, 2 })
+        {
+            auto m = base;
+            m["s_shim_amt"] = 80.0f;
+            m["s_shim_mode"] = (float) mode;
+            auto out = renderWith (m, in, { fs, 256 });
+            INFO ("algo " << algo << " mode " << mode);
+            REQUIRE (allFinite (out));
+            CHECK (peak (out) < 2.0f);
+            const double up = toneLevel (out, fs, 440.0, sec (1.5, fs), sec (1.5, fs));
+            CHECK (up > 4.0 * ref440);
+            if (mode == 1)
+                CHECK (toneLevel (out, fs, 110.0, sec (1.5, fs), sec (1.5, fs)) > 4.0 * toneLevel (dry, fs, 110.0, sec (1.5, fs), sec (1.5, fs)));
+            CHECK (rms (out, sec (4.5, fs), sec (1.0, fs)) < rms (out, sec (1.2, fs), sec (1.0, fs)));
+        }
+    }
+}
+
+TEST_CASE ("Freeze sustains the tail and releases it", "[space][freeze]")
+{
+    const double fs = 48000.0;
+    auto in = withSilence (pinkNoise (fs, 1.0, 0.1f), fs, 8.0);
+    for (int algo : { 0, 1 })
+    {
+        auto m = spaceOnly();
+        m["s_algo"] = (float) algo;
+        m["s_decay"] = 1.5f;
+        RenderOptions o { fs, 256 };
+        o.onBlock = [fs] (ColossusAudioProcessor& p, int pos) {
+            if (pos == sec (0.8, fs) / 256 * 256)
+                setParam (p, "s_freeze", 1.0f);
+            if (pos == sec (5.0, fs) / 256 * 256)
+                setParam (p, "s_freeze", 0.0f);
+        };
+        auto out = renderWith (m, in, o);
+        INFO ("algo " << algo);
+        REQUIRE (allFinite (out));
+        const double a = rms (out, sec (1.5, fs), sec (1.0, fs)), b = rms (out, sec (3.5, fs), sec (1.0, fs));
+        INFO ("frozen level " << toDb (a) << " -> " << toDb (b) << " dB");
+        CHECK (std::abs (toDb (b / a)) < 3.0);
+        CHECK (peak (out, sec (4.9, fs), sec (0.4, fs)) < 1.5f * peak (out, sec (3.5, fs), sec (1.0, fs)));
+        CHECK (toDb (rms (out, sec (8.0, fs), sec (1.0, fs)) / b) < -30.0);
+    }
+}
+
+TEST_CASE ("Gate chops the tail after the hold time", "[space][gate]")
+{
+    const double fs = 48000.0;
+    auto in = withSilence (pinkNoise (fs, 0.3, 0.2f), fs, 1.5);
+    auto m = spaceOnly();
+    m["s_decay"] = 4.0f;
+    m["s_gate_thr"] = -30.0f;
+    m["s_gate_hold"] = 200.0f;
+    auto open = renderWith (m, in, { fs, 256 });
+    m["s_gate"] = 1;
+    auto gated = renderWith (m, in, { fs, 256 });
+    const double body = rms (gated, sec (0.1, fs), sec (0.2, fs));
+    const double tailG = rms (gated, sec (0.9, fs), sec (0.4, fs)), tailO = rms (open, sec (0.9, fs), sec (0.4, fs));
+    INFO ("gated tail " << toDb (tailG / body) << " dB, open tail " << toDb (tailO / body) << " dB");
+    CHECK (toDb (tailG / body) < -45.0);
+    CHECK (toDb (tailO / body) > -20.0);
+}
+
+TEST_CASE ("Swell lets the tail rise after an onset", "[space][swell]")
+{
+    const double fs = 48000.0;
+    juce::AudioBuffer<float> burst = pinkNoise (fs, 0.05, 0.2f);
+    auto in = withSilence (concat (makeBuffer (0.2, fs), burst), fs, 4.5);
+    auto m = spaceOnly();
+    m["s_decay"] = 8.0f;
+    auto flat = renderWith (m, in, { fs, 256 });
+    m["s_swell"] = 100.0f;
+    auto swell = renderWith (m, in, { fs, 256 });
+    const double early = rms (swell, sec (0.22, fs), sec (0.2, fs)) / rms (flat, sec (0.22, fs), sec (0.2, fs));
+    const double late = rms (swell, sec (3.9, fs), sec (0.4, fs)) / rms (flat, sec (3.9, fs), sec (0.4, fs));
+    INFO ("early ratio " << early << ", late ratio " << late);
+    CHECK (early < 0.2);
+    CHECK (late > 0.7);
+}
+
+namespace
+{
+ParamMap delayOnly()
+{
+    auto m = spaceOnly();
+    m["s_on"] = 0;
+    m["d_on"] = 1;
+    m["d_sync"] = 1;
+    m["d_div"] = 7;   // 1/8 dotted = 375 ms at 120 BPM
+    m["d_fb"] = 50.0f;
+    m["d_level"] = 100.0f;
+    m["d_to_verb"] = 0.0f;
+    m["d_mod"] = 0.0f;
+    m["d_locut"] = 20.0f;
+    m["d_hicut"] = 20000.0f;
+    return m;
+}
+} // namespace
+
+TEST_CASE ("Delay repeats land on the tempo grid", "[space][delay]")
+{
+    const double fs = 48000.0;
+    ColossusAudioProcessor p;
+    auto m = delayOnly();
+    m["d_mode"] = 1;   // ping-pong
+    setParams (p, m);
+    auto out = render (p, impulse (fs, 2.0, 0.5f, 0.1), { fs, 256 });
+    const int lat = p.getLatencySamples();
+    auto peakAt = [&] (int ch, double from, double to) {
+        int best = sec (from, fs);
+        for (int i = sec (from, fs); i < sec (to, fs); ++i)
+            if (std::abs (out.getSample (ch, i)) > std::abs (out.getSample (ch, best)))
+                best = i;
+        return best;
+    };
+    const int l1 = peakAt (0, 0.3, 0.6), r1 = peakAt (1, 0.7, 1.0);
+    CHECK (std::abs (l1 - (sec (0.1 + 0.375, fs) + lat)) < 48);
+    CHECK (std::abs (r1 - (sec (0.1 + 0.75, fs) + lat)) < 48);
+    const float aL = std::abs (out.getSample (0, l1)), aR = std::abs (out.getSample (1, r1));
+    INFO ("first echo " << aL << ", second " << aR);
+    CHECK (aR / aL > 0.3f);
+    CHECK (aR / aL < 0.65f);
+    CHECK (peak (out, sec (0.45, fs), sec (0.1, fs)) > 0.0f);
+    CHECK (std::abs (out.getSample (1, l1)) < 0.1f * aL);
+
+    // Stereo mode keeps a left-only input on the left.
+    auto s = delayOnly();
+    s["d_mode"] = 0;
+    auto li = impulse (fs, 2.0, 0.5f, 0.1);
+    li.clear (1, 0, li.getNumSamples());
+    auto so = renderWith (s, li, { fs, 256 });
+    CHECK (rms (so, 0, so.getNumSamples()) > 0.0);
+    double rEnergy = 0.0;
+    for (int i = 0; i < so.getNumSamples(); ++i)
+        rEnergy += std::abs (so.getSample (1, i));
+    CHECK (rEnergy < 1.0e-3);
+}
+
+TEST_CASE ("Delay feedback stays bounded at maximum", "[space][delay]")
+{
+    const double fs = 48000.0;
+    auto in = withSilence (pinkNoise (fs, 1.0, 0.2f), fs, 11.0);
+    for (int mode : { 0, 1, 2 })
+    {
+        auto m = delayOnly();
+        m["d_mode"] = (float) mode;
+        m["d_fb"] = 95.0f;
+        m["d_mod"] = 60.0f;
+        m["d_to_verb"] = 50.0f;
+        m["s_on"] = 1;
+        auto out = renderWith (m, in, { fs, 512 });
+        INFO ("mode " << mode);
+        REQUIRE (allFinite (out));
+        CHECK (peak (out) < 2.0f);
+        CHECK (rms (out, sec (10.0, fs), sec (2.0, fs)) < rms (out, sec (0.5, fs), sec (1.0, fs)));
+    }
+}
+
+TEST_CASE ("Switching reverb algorithm mid-stream is smooth", "[space][plate]")
+{
+    const double fs = 48000.0;
+    auto in = pinkNoise (fs, 3.0, 0.1f);
+    auto m = spaceOnly();
+    RenderOptions o { fs, 256 };
+    o.onBlock = [fs] (ColossusAudioProcessor& p, int pos) {
+        if (pos == sec (1.5, fs) / 256 * 256)
+            setParam (p, "s_algo", 1.0f);
+    };
+    auto out = renderWith (m, in, o);
+    REQUIRE (allFinite (out));
+    CHECK (peak (out, sec (1.45, fs), sec (0.3, fs)) < 1.5f * peak (out, sec (0.8, fs), sec (0.6, fs)));
+    CHECK (rms (out, sec (2.2, fs), sec (0.6, fs)) > 0.3 * rms (out, sec (0.8, fs), sec (0.6, fs)));
+}
