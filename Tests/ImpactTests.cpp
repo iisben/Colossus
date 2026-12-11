@@ -8,7 +8,7 @@ namespace
 ParamMap impactOnly()
 {
     return { { "w_on", 0 }, { "t_on", 0 }, { "l_on", 0 }, { "wd_on", 0 }, { "s_on", 0 }, { "d_on", 0 }, { "tm_on", 0 },
-             { "mo_on", 0 }, { "im_on", 1 }, { "m_size", 0 }, { "m_width", 0 }, { "m_depth", 0 },
+             { "mo_on", 0 }, { "im_on", 1 }, { "m_size", 40 }, { "m_width", 0 }, { "m_depth", 0 },
              { "m_weight", 0 }, { "m_density", 0 }, { "m_air", 0 }, { "m_motion", 0 }, { "sf_on", 0 },
              { "im_drop", 100 }, { "im_tail", 0 }, { "im_contrast", 0 }, { "im_braam", 0 } };
 }

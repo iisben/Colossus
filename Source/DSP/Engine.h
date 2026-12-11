@@ -15,6 +15,7 @@
 #include "Motion/ModMatrix.h"
 #include "Motion/MotionModule.h"
 #include "Impact/ImpactModule.h"
+#include "Macro/MacroLayer.h"
 
 namespace colossus
 {
@@ -79,6 +80,7 @@ private:
     ModMatrix modMatrix;
     MotionModule motion;
     ImpactModule impact;
+    MacroLayer macros;
     bool braamActive = false;
     SpaceImpactControl impactToSpace;
     SafetyModule safety;

@@ -192,7 +192,7 @@ TEST_CASE ("SPACE convolution at 96 kHz and with a user impulse file", "[conv]")
         w->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
     }
     ParamMap m { { "w_on", 0 }, { "t_on", 0 }, { "l_on", 0 }, { "wd_on", 0 }, { "s_on", 1 }, { "d_on", 0 }, { "sf_on", 0 },
-                 { "s_mix", 100 }, { "s_er_level", 0 }, { "c_on", 1 }, { "c_level", 100 }, { "s_predelay", 20 }, { "s_distance", 0 }, { "s_decay", 0.1f } };
+                 { "s_mix", 100 }, { "s_er_level", 0 }, { "c_on", 1 }, { "c_level", 100 }, { "s_predelay", 20 }, { "s_distance", 0 }, { "s_decay", 0.1f }, { "m_size", 40 } };
     ColossusAudioProcessor p;
     setParams (p, m);
     p.setUserImpulse (file);

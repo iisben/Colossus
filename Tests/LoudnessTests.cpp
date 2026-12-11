@@ -8,7 +8,7 @@ namespace
 ParamMap loudOnly()
 {
     return { { "w_on", 0 }, { "t_on", 0 }, { "l_on", 1 }, { "wd_on", 0 }, { "s_on", 0 }, { "d_on", 0 }, { "tm_on", 0 },
-             { "mo_on", 0 }, { "im_on", 0 }, { "m_size", 0 }, { "m_width", 0 }, { "m_depth", 0 },
+             { "mo_on", 0 }, { "im_on", 0 }, { "m_size", 40 }, { "m_width", 0 }, { "m_depth", 0 },
              { "m_weight", 0 }, { "m_density", 0 }, { "m_air", 0 }, { "m_motion", 0 }, { "sf_on", 0 }, { "l_mix", 100 } };
 }
 int sec (double s, double fs) { return (int) (s * fs); }

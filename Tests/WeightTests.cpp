@@ -9,7 +9,7 @@ namespace
 ParamMap weightOnly()
 {
     return { { "w_on", 1 }, { "t_on", 0 }, { "l_on", 0 }, { "wd_on", 0 }, { "s_on", 0 }, { "d_on", 0 }, { "tm_on", 0 },
-             { "mo_on", 0 }, { "im_on", 0 }, { "m_size", 0 }, { "m_width", 0 }, { "m_depth", 0 },
+             { "mo_on", 0 }, { "im_on", 0 }, { "m_size", 40 }, { "m_width", 0 }, { "m_depth", 0 },
              { "m_weight", 0 }, { "m_density", 0 }, { "m_air", 0 }, { "m_motion", 0 }, { "sf_on", 0 },
              { "w_pb_amt", 0 }, { "w_sub_amt", 0 }, { "w_sine_amt", 0 }, { "w_contour", 0 }, { "w_shelf", 0 } };
 }

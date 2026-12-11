@@ -75,7 +75,8 @@ void Engine::reset()
 void Engine::controlTick() noexcept
 {
     // Offsets / limits for this tick first (from last tick's settings), then smoothing.
-    modMatrix.apply (params, params.on (P::moOn), play.bpm);
+    macros.apply (params);
+    modMatrix.apply (params, params.on (P::moOn) || macros.motion, play.bpm);
     applyBraam (params.on (P::imOn) && params.on (P::imBraam));
     params.update();
 
@@ -84,15 +85,15 @@ void Engine::controlTick() noexcept
     mixRamp.set (params.get (P::mix) * 0.01f, kTick);
     bypass.setTarget (forceBypass || params.on (P::bypass));
 
-    weight.updateControl (params, params.on (P::wOn));
-    thickness.updateControl (params, params.on (P::tOn) || braamActive);
-    loudness.updateControl (params, params.on (P::lOn));
-    width.updateControl (params, params.on (P::wdOn));
+    weight.updateControl (params, params.on (P::wOn) || macros.weight);
+    thickness.updateControl (params, params.on (P::tOn) || braamActive || macros.thick);
+    loudness.updateControl (params, params.on (P::lOn) || macros.loud);
+    width.updateControl (params, params.on (P::wdOn) || macros.width);
     impact.updateControl (params, params.on (P::imOn));
     impactToSpace = impact.spaceControl();
-    space.updateControl (params, params.on (P::sOn) || braamActive, params.on (P::dOn), play.bpm, impactToSpace);
+    space.updateControl (params, params.on (P::sOn) || braamActive || macros.space, params.on (P::dOn), play.bpm, impactToSpace);
     timeMod.updateControl (params, params.on (P::tmOn));
-    motion.updateControl (params, params.on (P::moOn));
+    motion.updateControl (params, params.on (P::moOn) || macros.motion);
 
     const int maxLog2 = maxOversamplingLog2 (fs);
     const int osTarget = offline ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);
@@ -190,6 +191,12 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     }
 
     // ---- output protection: oversampled soft clip + look-ahead limiter ---
+    {
+        float pk = meters.preLimiterPeak.load (std::memory_order_relaxed);
+        for (int i = 0; i < n; ++i)
+            pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));
+        meters.preLimiterPeak.store (pk, std::memory_order_relaxed);
+    }
     safety.processOutput (L, R, n);
 
     // ---- host / parameter bypass, latency compensated ---------------------

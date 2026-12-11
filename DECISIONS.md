@@ -87,3 +87,8 @@
 - IRs: 48 kHz 16-bit stereo (TPDF dither), 5-10 s, ~6.5 MB embedded (~31 MB universal VST3); resampled with 4-point Lagrange at kernel build; capped at 12 s; energy-normalised.
 - IR loading: synchronous at prepareToPlay, otherwise a 10 Hz message-thread timer queues a build on a 1-thread pool; IRs load only while c_on is set; user IR path lives in the state tree ("userIR").
 - Kernel pick-up computes the new kernel's full tail once (one-off CPU spike per IR change); old kernels are deleted on the message thread.
+- Macros: normalised-domain offsets on Advanced bases (bases never move); offsets from several macros sum per target; ParamEngine clamps + smooths.
+- SIZE is bipolar around its default 40: below, SIZE-driven params glide from their base to neutral (send 0, width 100 %, decor/psycho-bass/distance 0) so SIZE 0 = untouched (-44 dB residual); above, fixed curves to "colossal".
+- A macro above its neutral point engages the modules it drives (THICKNESS/LOUDNESS/MOTION are off by default, so DENSITY/AIR/MOTION would otherwise be dead).
+- Macro tuning measured at steady state (10 s sources, 4 s settle): auto-gain needs ~3 s after a 10 s reverb builds up. Targets met on pass 2 of 3.
+- Module tests pin m_size = 40 (macro neutral).

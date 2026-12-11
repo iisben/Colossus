@@ -54,6 +54,7 @@ struct Meters
     std::array<std::atomic<float>, 2> inPeak {}, inRms {}, outPeak {}, outRms {};
     std::atomic<float> correlation { 1.0f };
     std::atomic<float> limiterGainDb { 0.0f };
+    std::atomic<float> preLimiterPeak { 0.0f };   // max-hold of the signal entering the soft clip / limiter (tests)
     std::atomic<float> autoGainDb { 0.0f };
     std::atomic<float> impactFlash { 0.0f };
     StereoFifo scope { 8192 };     // decimated output pairs for the vectorscope

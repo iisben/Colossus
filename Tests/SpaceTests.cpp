@@ -9,7 +9,7 @@ namespace
 ParamMap spaceOnly()
 {
     return { { "w_on", 0 }, { "t_on", 0 }, { "l_on", 0 }, { "wd_on", 0 }, { "s_on", 1 }, { "tm_on", 0 },
-             { "mo_on", 0 }, { "im_on", 0 }, { "m_size", 0 }, { "m_width", 0 }, { "m_depth", 0 },
+             { "mo_on", 0 }, { "im_on", 0 }, { "m_size", 40 }, { "m_width", 0 }, { "m_depth", 0 },
              { "m_weight", 0 }, { "m_density", 0 }, { "m_air", 0 }, { "m_motion", 0 },
              { "sf_on", 0 }, { "s_mix", 100 }, { "s_predelay", 0 }, { "s_distance", 0 }, { "s_er_level", 0 },
              { "s_lo_mult", 1 }, { "s_hi_mult", 1 }, { "s_damp", 0 }, { "s_locut", 20 }, { "s_hicut", 20000 } };
