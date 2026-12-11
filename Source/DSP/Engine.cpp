@@ -15,6 +15,7 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
     splitter.prepare (fs);
     weight.prepare (fs);
     thickness.prepare (fs);
+    loudness.prepare (fs);
     width.prepare (fs);
     space.prepare (fs);
     safety.prepare (fs, kTick);
@@ -46,6 +47,7 @@ void Engine::reset()
     analysis.reset();
     weight.reset();
     thickness.reset();
+    loudness.reset();
     width.reset();
     space.reset();
     safety.reset();
@@ -71,6 +73,7 @@ void Engine::controlTick() noexcept
 
     weight.updateControl (params, params.on (P::wOn));
     thickness.updateControl (params, params.on (P::tOn));
+    loudness.updateControl (params, params.on (P::lOn));
     width.updateControl (params, params.on (P::wdOn));
     space.updateControl (params, params.on (P::sOn), params.on (P::dOn), play.bpm, impactToSpace);
 
@@ -127,6 +130,7 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     // ---- wet chain -------------------------------------------------------
     weight.process (L, R, n);
     thickness.process (L, R, n);
+    loudness.process (L, R, n, postView);
     width.process (L, R, n, postView);
     space.process (L, R, n, postView);
     safety.processWet (L, R, n);

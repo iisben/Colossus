@@ -8,6 +8,7 @@
 #include "Analysis/TransientSplitter.h"
 #include "Weight/WeightModule.h"
 #include "Thickness/ThicknessModule.h"
+#include "Loudness/LoudnessModule.h"
 #include "Width/WidthModule.h"
 #include "Space/SpaceModule.h"
 
@@ -65,6 +66,7 @@ private:
 
     WeightModule weight;
     ThicknessModule thickness;
+    LoudnessModule loudness;
     WidthModule width;
     SpaceModule space;
     SpaceImpactControl impactToSpace;

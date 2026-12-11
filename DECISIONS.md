@@ -55,3 +55,8 @@
 - Unison voices are static-detune shifters (spread pre-delays 3-18 ms), panned alternately L/R so detune is symmetric across the field.
 - Band saturation adds w*(s*f(g x) - x); output scale s keeps a -10 dBFS-peak band at its level; w = min(1, 4*amount) so zero drive is transparent.
 - Parallel distortion copy is level-matched to its input by envelope followers before blending.
+- OTT bands: LR4 tree with the low band all-passed at x2 (bands sum to AP(x1)AP(x2)); dry gets the same all-passes, so l_mix never combs. On/off fades to the untouched input.
+- OTT gain computer: stereo-linked RMS per band; downward up to 10:1 above -28 dB, upward up to 4:1 below -40 dB, max +18 dB, upward faded out below -75 dB (no noise-floor pumping). Time knob scales attack/release 0.1x-10x.
+- NY compression: threshold -12..-42 dB, ratio 4..20 (Squash), static make-up 0.4*|T|*(1-1/R), blended at up to 70 %.
+- Transient shaper gain = 12 dB * (attack * transient + sustain * sustain) from the shared splitter, 1 ms smoothing.
+- Smile: +6 dB low shelf @100 Hz, -3 dB bell @1.2 kHz, +6 dB high shelf @7 kHz at 100 %.

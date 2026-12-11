@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M7 complete — THICKNESS: H910 doubler, Dimension-D ensemble, unison, octave layers, 4x-oversampled 3-band saturation / exciter / parallel distortion; spliced pitch shifter; 43 tests pass.
+**Status:** M8 complete — LOUDNESS: OTT 3-band up/down compression (all-pass-matched dry), NY parallel compression, transient shaper on shared analysis, smile EQ; 50 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -9,7 +9,7 @@
 - [x] M5 Shimmer, Freeze, Dattorro plate, gate, swell, delay
 - [x] M6 WEIGHT
 - [x] M7 THICKNESS
-- [ ] M8 LOUDNESS
+- [x] M8 LOUDNESS
 - [ ] M9 TIME
 - [ ] M10 MOTION + mod matrix
 - [ ] M11 IMPACT
