@@ -7,6 +7,7 @@
 #include "Safety/SafetyModule.h"
 #include "Analysis/TransientSplitter.h"
 #include "Weight/WeightModule.h"
+#include "Thickness/ThicknessModule.h"
 #include "Width/WidthModule.h"
 #include "Space/SpaceModule.h"
 
@@ -63,6 +64,7 @@ private:
     int analysisLag = 0;   // latency of the stages before the post-THICKNESS modules
 
     WeightModule weight;
+    ThicknessModule thickness;
     WidthModule width;
     SpaceModule space;
     SpaceImpactControl impactToSpace;

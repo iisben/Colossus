@@ -47,3 +47,11 @@
 - Sub sine = PLL oscillator (period from zero crossings, phase corrected 50 %/cycle, LR4 group delay compensated) x bass envelope; -1 Oct via phase/2 with a wrap bit.
 - Loudness contour: +9 dB @100 Hz / +4.5 dB @10 kHz shelves at full amount, scaled by input level (full below -48 dBFS, none above -12 dBFS).
 - All WEIGHT generators work on the mid and add equally to L/R (low end stays mono).
+- JUCE Oversampling's integer-latency option adds a dispersive Thiran delay (4x impulse smeared); we round latency up with an exact integer delay at the oversampled rate instead (2 half-band stages leave exactly 0.5 base sample).
+- THICKNESS nonlinear stage (saturation, exciter, distortion) is always oversampled at the max factor for the rate; its latency is always in the path (matched pass-through delay when the module is off).
+- Pitch shifter: two sin^2 heads with SOLA-style correlation-aligned restarts (search <= 20 ms) — steady tones no longer cancel at splices.
+- Harmonizer (-2/-1/+1 oct, +7) has no formant preservation (time budget; layers are filtered: low layers LP + 30 Hz HP, high layers HP 150 Hz).
+- Ensemble: one BBD-like line, two anti-phase taps (L = A-0.4B, R = B-0.4A) so pitch wobble cancels in mono; 4 modes (rate/depth/centre) + depth 0.4-1.6x.
+- Unison voices are static-detune shifters (spread pre-delays 3-18 ms), panned alternately L/R so detune is symmetric across the field.
+- Band saturation adds w*(s*f(g x) - x); output scale s keeps a -10 dBFS-peak band at its level; w = min(1, 4*amount) so zero drive is transparent.
+- Parallel distortion copy is level-matched to its input by envelope followers before blending.

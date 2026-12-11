@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M6 complete — WEIGHT: psycho bass (4 harmonic generators), dbx-120-style sub octave, PLL sub sine, loudness contour, low shelf; 36 tests pass.
+**Status:** M7 complete — THICKNESS: H910 doubler, Dimension-D ensemble, unison, octave layers, 4x-oversampled 3-band saturation / exciter / parallel distortion; spliced pitch shifter; 43 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -8,7 +8,7 @@
 - [x] M4 SPACE core (FDN, ER, pre-delay, damping, distance, ducking)
 - [x] M5 Shimmer, Freeze, Dattorro plate, gate, swell, delay
 - [x] M6 WEIGHT
-- [ ] M7 THICKNESS
+- [x] M7 THICKNESS
 - [ ] M8 LOUDNESS
 - [ ] M9 TIME
 - [ ] M10 MOTION + mod matrix

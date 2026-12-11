@@ -31,10 +31,18 @@ public:
             auto& sl = slots[(size_t) s];
             if (s > 0)
             {
+                // JUCE's own integer-latency option adds a Thiran (dispersive)
+                // fractional delay; instead round the latency up with an exact
+                // integer delay inside the oversampled domain (2 cascaded
+                // half-band stages leave exactly half a base sample).
                 sl.os = std::make_unique<juce::dsp::Oversampling<float>> (
-                    2, (size_t) s, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
+                    2, (size_t) s, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, false);
                 sl.os->initProcessing ((size_t) maxBlock);
-                sl.latency = (int) std::lround (sl.os->getLatencyInSamples());
+                const double lat = (double) sl.os->getLatencyInSamples();
+                sl.latency = (int) std::ceil (lat - 1.0e-6);
+                sl.osDelay = (int) std::lround (((double) sl.latency - lat) * (double) (1 << s));
+                sl.osL.prepare (std::max (1, sl.osDelay) + 4);
+                sl.osR.prepare (std::max (1, sl.osDelay) + 4);
             }
             else
             {
@@ -127,8 +135,8 @@ private:
     {
         std::unique_ptr<juce::dsp::Oversampling<float>> os;
         Kernel kernel;
-        DelayLine padL, padR;
-        int latency = 0, pad = 0;
+        DelayLine padL, padR, osL, osR;
+        int latency = 0, pad = 0, osDelay = 0;
     };
 
     void resetSlot (int s)
@@ -139,6 +147,8 @@ private:
         sl.kernel.reset();
         sl.padL.reset();
         sl.padR.reset();
+        sl.osL.reset();
+        sl.osR.reset();
     }
 
     void runSlot (int s, float* L, float* R, int n)
@@ -153,7 +163,18 @@ private:
             float* chans[2] = { L, R };
             juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
             auto up = sl.os->processSamplesUp (block);
-            sl.kernel.process (up.getChannelPointer (0), up.getChannelPointer (1), (int) up.getNumSamples());
+            float* uL = up.getChannelPointer (0);
+            float* uR = up.getChannelPointer (1);
+            const int un = (int) up.getNumSamples();
+            if (sl.osDelay > 0)
+                for (int i = 0; i < un; ++i)
+                {
+                    sl.osL.push (uL[i]);
+                    sl.osR.push (uR[i]);
+                    uL[i] = sl.osL.read (sl.osDelay);
+                    uR[i] = sl.osR.read (sl.osDelay);
+                }
+            sl.kernel.process (uL, uR, un);
             sl.os->processSamplesDown (block);
         }
         if (sl.pad > 0)

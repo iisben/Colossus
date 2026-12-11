@@ -14,12 +14,13 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
     bypass.prepare (fs, 20.0f);
     splitter.prepare (fs);
     weight.prepare (fs);
+    thickness.prepare (fs);
     width.prepare (fs);
     space.prepare (fs);
     safety.prepare (fs, kTick);
 
     // Only oversampling + look-ahead contribute latency (spec: fixed, <= 10 ms).
-    analysisLag = 0;
+    analysisLag = thickness.getLatency();
     preMixLatency = analysisLag;
     latency = preMixLatency + safety.getOutputLatency();
     analysis.prepare (analysisLag + 64);
@@ -44,6 +45,7 @@ void Engine::reset()
     splitter.reset();
     analysis.reset();
     weight.reset();
+    thickness.reset();
     width.reset();
     space.reset();
     safety.reset();
@@ -68,6 +70,7 @@ void Engine::controlTick() noexcept
     bypass.setTarget (forceBypass || params.on (P::bypass));
 
     weight.updateControl (params, params.on (P::wOn));
+    thickness.updateControl (params, params.on (P::tOn));
     width.updateControl (params, params.on (P::wdOn));
     space.updateControl (params, params.on (P::sOn), params.on (P::dOn), play.bpm, impactToSpace);
 
@@ -123,6 +126,7 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
 
     // ---- wet chain -------------------------------------------------------
     weight.process (L, R, n);
+    thickness.process (L, R, n);
     width.process (L, R, n, postView);
     space.process (L, R, n, postView);
     safety.processWet (L, R, n);
