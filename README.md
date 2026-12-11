@@ -50,7 +50,7 @@ so hosts pick up the new build. Only Colossus' own bundles are replaced. User pr
 scripts/test.sh
 ```
 
-Runs the offline-render test suite (Catch2, 89 test cases): DSP correctness for every module, block-size
+Runs the offline-render test suite (Catch2, 86 test cases): DSP correctness for every module, block-size
 invariance, latency, state round-trip, macro targets, the safety battery over every factory preset, realtime
 allocation checks and UI snapshots (`build/ui-snapshots/`). Prints one line per failure; full log `logs/test.log`.
 `scripts/test.sh "[space]"` runs one group.

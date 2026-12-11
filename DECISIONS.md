@@ -106,3 +106,4 @@
 - pluginval's AU "Current program is -1" warning is left as is: a single program is JUCE's default; exposing 48 host programs risks hosts calling setCurrentProgram over restored sessions. Presets live in our own browser.
 - Standalone installs to ~/Applications (no admin rights); install only ever replaces Colossus' own bundles (rsync --delete scoped to the bundle).
 - CPU harness: 8 s of drums+pad per preset after 1 s warm-up, single thread, % = processing time / audio time; numbers in README/MANUAL are from an M4 Pro.
+- MANUAL's parameter reference is generated from ParamDefs.h (one table per tab), so it matches the host-visible IDs, ranges and defaults.
