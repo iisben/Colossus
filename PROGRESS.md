@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M15 complete — 48 factory presets in 10 categories; every preset + default at SIZE 0-100 passes the Section 8 battery (impulse/sweep/noise/drums+pad/silence); 84 tests pass.
+**Status:** M16 complete — 86 tests pass (2135 assertions); pluginval level 10 passes on VST3 and AU, auval passes; no audio-thread allocations; default preset 1.5 % CPU (48 kHz/128), worst preset 4.8 %.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -17,5 +17,5 @@
 - [x] M13 Macro layer + tuning
 - [x] M14 UI
 - [x] M15 Factory presets
-- [ ] M16 Full test pass, pluginval, auval, CPU
+- [x] M16 Full test pass, pluginval, auval, CPU
 - [ ] M17 Docs + install script

@@ -101,3 +101,8 @@
 - Factory presets are C++ tables of plain values (unlisted = default), so they survive parameter additions and are testable; categories per spec, 48 presets.
 - Engine::reset applies macro offsets + Braam limits before snapping smoothers: presets/renders start at their effective values (no start-up glide).
 - Preset safety battery: tail deadline = 2 x decay from the reported tail ((tail - 1) / 2), floored at 0.5 s, capped 30 s, skipped for Freeze / decay > 20 s; runs 6-8 presets in parallel threads, one line per failure.
+- Realtime test counts allocations by replacing global operator new for the test binary (armed per thread around processBlock); plain malloc is not hooked (macOS malloc_logger is read-only), JUCE containers allocate through new.
+- Validation runs on the installed bundles (an AU is only visible to macOS once installed): validate.sh = install.sh, then pluginval 1.0.4 level 10 on VST3 + AU, then auval.
+- pluginval's AU "Current program is -1" warning is left as is: a single program is JUCE's default; exposing 48 host programs risks hosts calling setCurrentProgram over restored sessions. Presets live in our own browser.
+- Standalone installs to ~/Applications (no admin rights); install only ever replaces Colossus' own bundles (rsync --delete scoped to the bundle).
+- CPU harness: 8 s of drums+pad per preset after 1 s warm-up, single thread, % = processing time / audio time; numbers in README/MANUAL are from an M4 Pro.
