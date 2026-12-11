@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M8 complete — LOUDNESS: OTT 3-band up/down compression (all-pass-matched dry), NY parallel compression, transient shaper on shared analysis, smile EQ; 50 tests pass.
+**Status:** M9 complete — TIME: PaulStretch / MultiRes spectral blur + freeze, granular cloud, tuned resonator bank (wet-only, no latency); 58 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -10,7 +10,7 @@
 - [x] M6 WEIGHT
 - [x] M7 THICKNESS
 - [x] M8 LOUDNESS
-- [ ] M9 TIME
+- [x] M9 TIME
 - [ ] M10 MOTION + mod matrix
 - [ ] M11 IMPACT
 - [ ] M12 Convolution + generated IRs

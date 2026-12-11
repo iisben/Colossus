@@ -11,6 +11,7 @@
 #include "Loudness/LoudnessModule.h"
 #include "Width/WidthModule.h"
 #include "Space/SpaceModule.h"
+#include "Time/TimeModule.h"
 
 namespace colossus
 {
@@ -69,6 +70,7 @@ private:
     LoudnessModule loudness;
     WidthModule width;
     SpaceModule space;
+    TimeModule timeMod;
     SpaceImpactControl impactToSpace;
     SafetyModule safety;
 

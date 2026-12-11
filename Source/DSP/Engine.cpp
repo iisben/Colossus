@@ -18,6 +18,7 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
     loudness.prepare (fs);
     width.prepare (fs);
     space.prepare (fs);
+    timeMod.prepare (fs);
     safety.prepare (fs, kTick);
 
     // Only oversampling + look-ahead contribute latency (spec: fixed, <= 10 ms).
@@ -50,6 +51,7 @@ void Engine::reset()
     loudness.reset();
     width.reset();
     space.reset();
+    timeMod.reset();
     safety.reset();
     inGain.reset (dbToGain (params.get (P::inTrim)));
     outGain.reset (dbToGain (params.get (P::outGain)));
@@ -76,12 +78,13 @@ void Engine::controlTick() noexcept
     loudness.updateControl (params, params.on (P::lOn));
     width.updateControl (params, params.on (P::wdOn));
     space.updateControl (params, params.on (P::sOn), params.on (P::dOn), play.bpm, impactToSpace);
+    timeMod.updateControl (params, params.on (P::tmOn));
 
     const int maxLog2 = maxOversamplingLog2 (fs);
     const int osTarget = offline ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);
     safety.updateControl (params, osTarget, inLoud);
 
-    tailSeconds.store (std::min (120.0, 2.0 * (double) space.getTailSeconds() + 1.0));
+    tailSeconds.store (std::min (120.0, 2.0 * (double) (space.getTailSeconds() + timeMod.getTailSeconds()) + 1.0));
 }
 
 void Engine::process (float* L, float* R, int numSamples, bool hostBypass, const PlayInfo& info) noexcept
@@ -133,6 +136,7 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     loudness.process (L, R, n, postView);
     width.process (L, R, n, postView);
     space.process (L, R, n, postView);
+    timeMod.process (L, R, n);
     safety.processWet (L, R, n);
 
     // ---- global dry/wet (dry delayed by the wet path latency) ------------

@@ -60,3 +60,12 @@
 - NY compression: threshold -12..-42 dB, ratio 4..20 (Squash), static make-up 0.4*|T|*(1-1/R), blended at up to 70 %.
 - Transient shaper gain = 12 dB * (attack * transient + sustain * sustain) from the shared splitter, 1 ms smoothing.
 - Smile: +6 dB low shelf @100 Hz, -3 dB bell @1.2 kHz, +6 dB high shelf @7 kHz at 100 %.
+- TIME sits after SPACE as a wet texture bus; equal-power mix (dry cos, texture sin); textures not latency-compensated, module adds 0 latency.
+- Spectral engine: Hann/Hann STFT, 75 % overlap, random phase per bin/frame, L/R phase spread 0.75 (corr ~0.3); magnitude = mean of L/R power (keeps side content).
+- Spectral frame work split into 6 steps over successive 32-sample calls (no big FFT burst in one tick); min window 1024, max 65536 (Colossal at 176.4/192 kHz is capped at 2^16).
+- Window sizes Small..Colossal = 2^11..2^15 at 48 kHz (scaled with rate). MultiRes: 3 bands split at 250 Hz / 2.5 kHz, windows x2 / x1 / x1/4, bands not delay-aligned (cloud blooms low-last).
+- Smear = per-bin peak hold with 60 dB release 0.1..30 s; the power average lengthens with the hold (coef 2/sqrt(frames), 0.15..0.5) so steady inputs keep their level (+0.6 dB at max).
+- Spectral freeze captures the held spectrum and cross-fades (~250 ms) to it; while frozen the spectral level goes to 100 % even if Blur is lower.
+- Window/mode changes: spectral texture fades out 40 ms, reconfigures on a control-tick boundary, rebuilds from silence.
+- Granular: 5 s stereo ring, 48 voices, Hann grains, jittered onsets, each grain reads L or R at random, pitch range clamped -36..+24 st, dense clouds normalised by sqrt(0.375*overlap).
+- Resonator: per-note feedback combs (L/R -/+1.5 cents), loop low-pass relative to pitch (brightness), phase-delay tuning compensation, soft clip in loop; Dark Cluster = 0,1,6,7; Phrygian = full mode (7 notes).

@@ -1,0 +1,36 @@
+#pragma once
+
+#include "../Common/DSPCommon.h"
+
+namespace colossus
+{
+// Tuned resonator bank: one feedback comb per chord note (Karplus-Strong
+// style loop, Jaffe & Smith 1983): delay = one period minus the loop filter's
+// phase delay (keeps the comb in tune), a one-pole low-pass in the loop
+// ("brightness", relative to the note so the timbre tracks pitch), feedback
+// from the decay time (g = 10^(-3 T / T60)), and a soft clip in the loop so a
+// resonance driven exactly on pitch saturates instead of running away.
+// L and R combs are detuned -/+1.5 cents for a slow, wide beating.
+// Root / chord changes glide the delay (30 ms) instead of jumping.
+class ResonatorBank
+{
+public:
+    static constexpr int kMaxNotes = 7;
+
+    void prepare (double fs);
+    void reset() noexcept;
+    void set (int rootNote, int chord, float decaySeconds, float brightness) noexcept;
+    void process (const float* inL, const float* inR, float* outL, float* outR, int n) noexcept;
+
+private:
+    struct Comb
+    {
+        dsp::DelayLine line;
+        float d = 100.0f, dTarget = 100.0f, g = 0.0f, inGain = 0.0f, a = 0.0f, lp = 0.0f;
+    };
+    double fs = 48000.0;
+    Comb comb[2][kMaxNotes];
+    float noteGain[kMaxNotes] {}, noteTarget[kMaxNotes] {};
+    float glide = 0.0f, gainStep = 0.0f, busNorm = 1.0f;
+};
+} // namespace colossus
