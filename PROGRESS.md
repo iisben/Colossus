@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M14 complete — vector UI (giant SIZE, 7 macros, goniometer, correlation, spectrum, levels, module strip; 10 Advanced tabs auto-built from the param table; presets/A-B/undo); 82 tests pass.
+**Status:** M15 complete — 48 factory presets in 10 categories; every preset + default at SIZE 0-100 passes the Section 8 battery (impulse/sweep/noise/drums+pad/silence); 84 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -16,6 +16,6 @@
 - [x] M12 Convolution + generated IRs
 - [x] M13 Macro layer + tuning
 - [x] M14 UI
-- [ ] M15 Factory presets
+- [x] M15 Factory presets
 - [ ] M16 Full test pass, pluginval, auval, CPU
 - [ ] M17 Docs + install script

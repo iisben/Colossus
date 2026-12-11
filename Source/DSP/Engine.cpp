@@ -40,6 +40,14 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
 
 void Engine::reset()
 {
+    // Start settled at the effective values: macro offsets and Braam limits
+    // are applied before the smoothers are snapped (no glide at start-up).
+    braamActive = false;
+    params.clearLimits();
+    params.clearModOffsets();
+    params.reset();
+    macros.apply (params);
+    applyBraam (params.on (P::imOn) && params.on (P::imBraam));
     params.reset();
     tickPos = 0;
     inLoud.reset();
@@ -58,8 +66,6 @@ void Engine::reset()
     modMatrix.reset();
     motion.reset();
     impact.reset();
-    braamActive = false;
-    params.clearLimits();
     safety.reset();
     inGain.reset (dbToGain (params.get (P::inTrim)));
     outGain.reset (dbToGain (params.get (P::outGain)));

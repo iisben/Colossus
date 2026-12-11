@@ -98,3 +98,6 @@
 - Undo/redo = own gesture-level snapshot history (mouse down/up, wheel idle 400 ms, preset load, A/B), not APVTS UndoManager — host automation never floods it.
 - Effective values (macros + modulation) shown as a thin outer ring on Advanced knobs, read from per-param atomics in ParamEngine.
 - User presets: XML (.colossuspreset, plain values) in ~/Library/Audio/Presets/Benerator Audio/Colossus; missing params load as defaults.
+- Factory presets are C++ tables of plain values (unlisted = default), so they survive parameter additions and are testable; categories per spec, 48 presets.
+- Engine::reset applies macro offsets + Braam limits before snapping smoothers: presets/renders start at their effective values (no start-up glide).
+- Preset safety battery: tail deadline = 2 x decay from the reported tail ((tail - 1) / 2), floored at 0.5 s, capped 30 s, skipped for Freeze / decay > 20 s; runs 6-8 presets in parallel threads, one line per failure.
