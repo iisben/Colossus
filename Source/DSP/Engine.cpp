@@ -13,6 +13,7 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
     inLoud.prepare (fs);
     bypass.prepare (fs, 20.0f);
     splitter.prepare (fs);
+    weight.prepare (fs);
     width.prepare (fs);
     space.prepare (fs);
     safety.prepare (fs, kTick);
@@ -42,6 +43,7 @@ void Engine::reset()
     byR.reset();
     splitter.reset();
     analysis.reset();
+    weight.reset();
     width.reset();
     space.reset();
     safety.reset();
@@ -65,6 +67,7 @@ void Engine::controlTick() noexcept
     mixRamp.set (params.get (P::mix) * 0.01f, kTick);
     bypass.setTarget (forceBypass || params.on (P::bypass));
 
+    weight.updateControl (params, params.on (P::wOn));
     width.updateControl (params, params.on (P::wdOn));
     space.updateControl (params, params.on (P::sOn), params.on (P::dOn), play.bpm, impactToSpace);
 
@@ -119,6 +122,7 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     const AnalysisView postView { &analysis, analysisLag };
 
     // ---- wet chain -------------------------------------------------------
+    weight.process (L, R, n);
     width.process (L, R, n, postView);
     space.process (L, R, n, postView);
     safety.processWet (L, R, n);

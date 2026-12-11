@@ -6,6 +6,7 @@
 #include "Shared/Meters.h"
 #include "Safety/SafetyModule.h"
 #include "Analysis/TransientSplitter.h"
+#include "Weight/WeightModule.h"
 #include "Width/WidthModule.h"
 #include "Space/SpaceModule.h"
 
@@ -61,6 +62,7 @@ private:
     AnalysisRing analysis;
     int analysisLag = 0;   // latency of the stages before the post-THICKNESS modules
 
+    WeightModule weight;
     WidthModule width;
     SpaceModule space;
     SpaceImpactControl impactToSpace;

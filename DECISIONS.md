@@ -41,3 +41,9 @@
 - Gate keyed by the dry input (0.5/50 ms follower), hold, 1 ms open / 30 ms close; affects the reverb only.
 - Swell = onset-retriggered rise (floor 1-2s, 0.25–4 s smoothstep) on the reverb wet; onsets = attack ratio >6 dB or entry after a gap.
 - Ducking applies to reverb and delay echoes together.
+- WEIGHT is not oversampled: harmonics generated from a <=250 Hz band are >80 dB down before Nyquist; band-pass after the generator removes the rest.
+- Polynomial and feedback-multiplier generators run on the envelope-normalised bass (level-independent harmonic balance, Chebyshev Tk -> exact k-th harmonic).
+- Sub octave = tracked bass x flip-flop square toggled at hysteresis-confirmed zero crossings (dbx 120 principle), low-passed at 0.7x range.
+- Sub sine = PLL oscillator (period from zero crossings, phase corrected 50 %/cycle, LR4 group delay compensated) x bass envelope; -1 Oct via phase/2 with a wrap bit.
+- Loudness contour: +9 dB @100 Hz / +4.5 dB @10 kHz shelves at full amount, scaled by input level (full below -48 dBFS, none above -12 dBFS).
+- All WEIGHT generators work on the mid and add equally to L/R (low end stays mono).

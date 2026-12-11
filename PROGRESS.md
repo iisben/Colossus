@@ -1,13 +1,13 @@
 # COLOSSUS — progress
 
-**Status:** M5 complete — Dattorro plate (crossfaded with FDN), shimmer (single/dual/reverse) in both loops, click-free freeze, gate, swell, tempo delay (stereo/ping-pong/multitap); 31 tests pass.
+**Status:** M6 complete — WEIGHT: psycho bass (4 harmonic generators), dbx-120-style sub octave, PLL sub sine, loudness contour, low shelf; 36 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
 - [x] M3 WIDTH
 - [x] M4 SPACE core (FDN, ER, pre-delay, damping, distance, ducking)
 - [x] M5 Shimmer, Freeze, Dattorro plate, gate, swell, delay
-- [ ] M6 WEIGHT
+- [x] M6 WEIGHT
 - [ ] M7 THICKNESS
 - [ ] M8 LOUDNESS
 - [ ] M9 TIME
