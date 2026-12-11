@@ -7,6 +7,7 @@
 #include "Safety/SafetyModule.h"
 #include "Analysis/TransientSplitter.h"
 #include "Width/WidthModule.h"
+#include "Space/SpaceModule.h"
 
 namespace colossus
 {
@@ -61,6 +62,8 @@ private:
     int analysisLag = 0;   // latency of the stages before the post-THICKNESS modules
 
     WidthModule width;
+    SpaceModule space;
+    SpaceImpactControl impactToSpace;
     SafetyModule safety;
 
     // Metering accumulators.

@@ -1,11 +1,11 @@
 # COLOSSUS — progress
 
-**Status:** M3 complete — WIDTH (M/S, freq-width, Haas, velvet + all-pass decorrelators, transient guard) + shared transient splitter; 14 tests pass.
+**Status:** M4 complete — SPACE core: 8/16-line FDN (Hadamard/Householder, 3-band Jot decay, modulation), image-source ER, pre-delay (sync), distance, air absorption, ducking; 22 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
 - [x] M3 WIDTH
-- [ ] M4 SPACE core (FDN, ER, pre-delay, damping, distance, ducking)
+- [x] M4 SPACE core (FDN, ER, pre-delay, damping, distance, ducking)
 - [ ] M5 Shimmer, Freeze, Dattorro plate, gate, swell, delay
 - [ ] M6 WEIGHT
 - [ ] M7 THICKNESS

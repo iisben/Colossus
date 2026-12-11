@@ -23,3 +23,10 @@
 - Haas offered in two modes: Mono-safe (delayed mid into side, default) and Classic (delay right channel, not mono-safe).
 - Frequency-dependent width uses a complementary 2nd-order split of the side (exact sum when low = high width).
 - Shared transient splitter = fast/slow envelope ratio (SPL-style); analysis frames stored in a ring and read latency-aligned by later stages.
+- FDN base lengths are 16 primes (1249..4703 samples @48k, 26-98 ms) scaled continuously by size — exact co-primality is lost under fractional scaling/modulation, which already breaks up modes.
+- Jot attenuation uses two cascaded first-order low shelves and two high shelves per line — steeper than one stage yet |H| never exceeds the largest band gain (2nd-order splits can exceed 1 and blow up); plus a guard when both low and high multipliers exceed the mid.
+- FDN input/output vectors use disjoint line subsets (not Hadamard rows) — a Hadamard row would collapse onto a single line after one pass.
+- Late-field level normalised by sqrt(N(1-g^2)/2) (equal wet power for stationary input at any decay) times a gentle (RT60/2)^0.12 bloom.
+- Distance knob: dry -55 %, wet late +60 %, ER +50 %, pre-delay -70 %, direct-path HF roll-off to ~4.4 kHz, air absorption on the wet.
+- SPACE mix law: dry stays at unity up to 50 % (min(1, 2(1-m))), wet reaches unity at 50 % (min(1, 2m)) — reverb-style mix.
+- Changing FDN line count or matrix fades the wet out (10 ms), rebuilds, fades in — no clicks.
