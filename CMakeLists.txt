@@ -1,0 +1,148 @@
+cmake_minimum_required(VERSION 3.22)
+
+# ---------------------------------------------------------------------------
+# COLOSSUS — makes any sound gigantic.  Benerator Audio.
+# ---------------------------------------------------------------------------
+option(COLOSSUS_UNIVERSAL "Build the plug-ins as arm64+x86_64 universal binaries" ON)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+if(COLOSSUS_UNIVERSAL)
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
+endif()
+
+project(Colossus VERSION 1.0.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+include(FetchContent)
+set(FETCHCONTENT_QUIET ON)
+
+# JUCE pinned to a fixed stable JUCE 8 tag.
+FetchContent_Declare(JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG        8.0.15
+    GIT_SHALLOW    TRUE)
+FetchContent_MakeAvailable(JUCE)
+
+# Catch2 for the offline-render test suite.
+FetchContent_Declare(Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG        v3.16.1
+    GIT_SHALLOW    TRUE)
+FetchContent_MakeAvailable(Catch2)
+
+# ---------------------------------------------------------------------------
+# Build-time impulse-response generator (pure C++, no JUCE): writes the factory
+# IR WAVs that are then embedded with juce_add_binary_data.
+# ---------------------------------------------------------------------------
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Tools/IRGen/IRGen.cpp)
+    add_executable(ColossusIRGen Tools/IRGen/IRGen.cpp)
+    set_target_properties(ColossusIRGen PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    target_compile_options(ColossusIRGen PRIVATE -Wall -Wextra -O2)
+    set(COLOSSUS_IR_NAMES Cathedral Silo Tunnel Canyon Void)
+    set(COLOSSUS_IR_DIR ${CMAKE_CURRENT_BINARY_DIR}/GeneratedIRs)
+    set(COLOSSUS_IR_FILES)
+    foreach(ir ${COLOSSUS_IR_NAMES})
+        list(APPEND COLOSSUS_IR_FILES ${COLOSSUS_IR_DIR}/IR_${ir}.wav)
+    endforeach()
+    add_custom_command(
+        OUTPUT ${COLOSSUS_IR_FILES}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${COLOSSUS_IR_DIR}
+        COMMAND ColossusIRGen ${COLOSSUS_IR_DIR}
+        DEPENDS ColossusIRGen
+        COMMENT "Generating factory impulse responses"
+        VERBATIM)
+    add_custom_target(ColossusGenerateIRs DEPENDS ${COLOSSUS_IR_FILES})
+    juce_add_binary_data(ColossusIRData NAMESPACE ColossusIRs SOURCES ${COLOSSUS_IR_FILES})
+    add_dependencies(ColossusIRData ColossusGenerateIRs)
+    set(COLOSSUS_HAS_IRS 1)
+else()
+    set(COLOSSUS_HAS_IRS 0)
+endif()
+
+# ---------------------------------------------------------------------------
+# Shared code: every DSP/UI/preset source, linked into the plug-in and the
+# test/benchmark tool (compiled separately for each, Pamplejuce style).
+# ---------------------------------------------------------------------------
+file(GLOB_RECURSE COLOSSUS_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/*.h)
+
+add_library(ColossusCore INTERFACE)
+target_sources(ColossusCore INTERFACE ${COLOSSUS_SOURCES})
+target_include_directories(ColossusCore INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+target_compile_definitions(ColossusCore INTERFACE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_USE_FLAC=0
+    JUCE_USE_OGGVORBIS=0
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    COLOSSUS_HAS_IRS=${COLOSSUS_HAS_IRS}
+    COLOSSUS_VERSION_STRING="${PROJECT_VERSION}")
+target_link_libraries(ColossusCore INTERFACE juce::juce_audio_utils juce::juce_dsp)
+if(COLOSSUS_HAS_IRS)
+    target_link_libraries(ColossusCore INTERFACE ColossusIRData)
+endif()
+
+# Our own sources are held to -Wall -Wextra with zero warnings.
+set_source_files_properties(${COLOSSUS_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+
+# ---------------------------------------------------------------------------
+# The plug-in: VST3, AU, Standalone.
+# ---------------------------------------------------------------------------
+juce_add_plugin(Colossus
+    COMPANY_NAME "Benerator Audio"
+    COMPANY_WEBSITE "https://beneratoraudio.com"
+    BUNDLE_ID com.beneratoraudio.colossus
+    PLUGIN_MANUFACTURER_CODE Bnra
+    PLUGIN_CODE Clss
+    FORMATS VST3 AU Standalone
+    PRODUCT_NAME "Colossus"
+    PLUGIN_NAME "Colossus"
+    DESCRIPTION "Makes any sound gigantic"
+    VERSION ${PROJECT_VERSION}
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Reverb Spatial
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Colossus processes live audio input.")
+
+target_link_libraries(Colossus PRIVATE
+    ColossusCore
+    juce::juce_recommended_config_flags)
+
+# Ad-hoc sign every bundle after it is built (no developer account needed).
+foreach(fmt VST3 AU Standalone)
+    if(TARGET Colossus_${fmt})
+        add_custom_command(TARGET Colossus_${fmt} POST_BUILD
+            COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:Colossus_${fmt}>"
+            COMMENT "Ad-hoc signing Colossus ${fmt}"
+            VERBATIM)
+    endif()
+endforeach()
+
+# ---------------------------------------------------------------------------
+# Test + benchmark tool (native arch only, for speed).
+# ---------------------------------------------------------------------------
+file(GLOB COLOSSUS_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.h)
+juce_add_console_app(ColossusTests PRODUCT_NAME "ColossusTests")
+target_sources(ColossusTests PRIVATE ${COLOSSUS_TEST_SOURCES})
+set_source_files_properties(${COLOSSUS_TEST_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+target_link_libraries(ColossusTests PRIVATE
+    ColossusCore
+    Catch2::Catch2
+    juce::juce_recommended_config_flags)
+set_target_properties(ColossusTests PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+foreach(t Catch2 Catch2WithMain)
+    if(TARGET ${t})
+        set_target_properties(${t} PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    endif()
+endforeach()
