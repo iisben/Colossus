@@ -7,7 +7,7 @@ ColossusAudioProcessor::ColossusAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, &undoManager, "COLOSSUS", colossus::createParameterLayout())
+      apvts (*this, nullptr, "COLOSSUS", colossus::createParameterLayout())
 {
     paramEngine.attach (apvts);
     startTimerHz (10);

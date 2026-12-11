@@ -1,6 +1,6 @@
 # COLOSSUS — progress
 
-**Status:** M13 complete — macro layer (SIZE bipolar: 0 untouched / 40 Advanced / 100 colossal; 7 unipolar macros) tuned in 2 passes; pad @ SIZE 100: RT60 9.5 s, corr 0.39, mono loss 1.6 dB, loudness +0.1 dB; 80 tests pass.
+**Status:** M14 complete — vector UI (giant SIZE, 7 macros, goniometer, correlation, spectrum, levels, module strip; 10 Advanced tabs auto-built from the param table; presets/A-B/undo); 82 tests pass.
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
 - [x] M2 Parameters, smoothing, state, latency-compensated dry/wet, SAFETY
@@ -15,7 +15,7 @@
 - [x] M11 IMPACT
 - [x] M12 Convolution + generated IRs
 - [x] M13 Macro layer + tuning
-- [ ] M14 UI
+- [x] M14 UI
 - [ ] M15 Factory presets
 - [ ] M16 Full test pass, pluginval, auval, CPU
 - [ ] M17 Docs + install script

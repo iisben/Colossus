@@ -77,6 +77,7 @@ void ParamEngine::update()
         if (first || e != effN[ui])
         {
             effN[ui] = e;
+            uiN[ui].store (e, std::memory_order_relaxed);
             eff[ui] = fromNormalised (s, e);
         }
     }

@@ -92,3 +92,9 @@
 - A macro above its neutral point engages the modules it drives (THICKNESS/LOUDNESS/MOTION are off by default, so DENSITY/AIR/MOTION would otherwise be dead).
 - Macro tuning measured at steady state (10 s sources, 4 s settle): auto-gain needs ~3 s after a 10 s reverb builds up. Targets met on pass 2 of 3.
 - Module tests pin m_size = 40 (macro neutral).
+- UI accent: cold violet (#8C6BFF) on near-black; red only for clip / negative correlation. Avenir Next (system) with fallback; no bundled fonts.
+- UI laid out at 1120x700 and scaled with an affine transform (aspect-locked 1.6, 60-200 %): vector-sharp at any size; editor width saved in state.
+- Advanced tabs auto-generated from the X-macro table (sections = cards, masonry layout); MOD tab = LFO 1/2 + envelope + 8-slot matrix.
+- Undo/redo = own gesture-level snapshot history (mouse down/up, wheel idle 400 ms, preset load, A/B), not APVTS UndoManager — host automation never floods it.
+- Effective values (macros + modulation) shown as a thin outer ring on Advanced knobs, read from per-param atomics in ParamEngine.
+- User presets: XML (.colossuspreset, plain values) in ~/Library/Audio/Presets/Benerator Audio/Colossus; missing params load as defaults.

@@ -178,6 +178,11 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     timeMod.process (L, R, n);
     motion.process (L, R, n);
     impact.process (L, R, n, postView);   // sub drop summed just before SAFETY
+    if (impact.hitCount() != lastHits)
+    {
+        lastHits = impact.hitCount();
+        meters.impactFlash.store (1.0f, std::memory_order_relaxed);
+    }
     safety.processWet (L, R, n);
 
     // ---- global dry/wet (dry delayed by the wet path latency) ------------

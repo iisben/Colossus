@@ -81,6 +81,7 @@ private:
     MotionModule motion;
     ImpactModule impact;
     MacroLayer macros;
+    int lastHits = 0;
     bool braamActive = false;
     SpaceImpactControl impactToSpace;
     SafetyModule safety;

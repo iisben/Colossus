@@ -5,6 +5,8 @@
 #include "Params/ParamEngine.h"
 #include "Shared/Meters.h"
 #include "DSP/Engine.h"
+#include "Presets/UndoHistory.h"
+#include "Presets/PresetManager.h"
 
 class ColossusAudioProcessor final : public juce::AudioProcessor,
                                      private juce::Timer
@@ -40,8 +42,9 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState apvts;
+    colossus::UndoHistory history { apvts };
+    colossus::PresetManager presets { apvts, history };
     colossus::Meters meters;
     // Effective (macro + modulation) parameter values, for the UI and tests.
     const colossus::ParamEngine& getParamEngine() const noexcept { return paramEngine; }

@@ -46,9 +46,14 @@ public:
 
     void setSmoothingTime (P p, float seconds);
 
+    // Effective normalised value (base + macros + modulation) for the editor:
+    // written on change by the audio thread, read lock-free by the UI.
+    float uiNormalised (P p) const noexcept { return uiN[(size_t) idx (p)].load (std::memory_order_relaxed); }
+
 private:
     std::array<std::atomic<float>*, kNumParams> raw {};
     std::array<float, kNumParams> eff {}, effN {}, curN {}, lastRaw {}, lastRawN {}, macroOff {}, modOff {}, floorN {}, ceilN {}, alpha {}, smoothSeconds {};
+    std::array<std::atomic<float>, kNumParams> uiN {};
     double fs = 48000.0;
     int interval = 32;
     bool first = true;
