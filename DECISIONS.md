@@ -81,3 +81,9 @@
 - Tail boost pushes SPACE input gain (x2) and decay (x1.6) at a hit, relaxing with a 0.4 s time constant (per control tick).
 - Contrast ducks only SPACE's reverb/delay wet (not the direct hit), up to -20 dB, hold = release = half the Contrast Time.
 - Braam = floors/ceilings via ParamEngine (-1 Oct >= 70 %, distortion >= 45 %, drive >= 60 %, tone <= 1.4 kHz, decay >= 9 s, size >= 75, space mix >= 35 %, high decay <= 0.35x) and forces THICKNESS + reverb on while engaged.
+- Own UPOLS convolution instead of juce::dsp::Convolution: deterministic synchronous load at prepare (offline renders/tests), block-size-invariant output, tail sums spread across calls.
+- Convolution block B = 512/1024/2048 by rate (~10.7 ms); B is taken out of SPACE's pre-delay (extra delay only when pre-delay < B); wet-only, never reported.
+- c_level blends convolution against the algorithmic late field (equal power): 0 = algorithmic only, 100 = convolution only; ER stay on their own control.
+- IRs: 48 kHz 16-bit stereo (TPDF dither), 5-10 s, ~6.5 MB embedded (~31 MB universal VST3); resampled with 4-point Lagrange at kernel build; capped at 12 s; energy-normalised.
+- IR loading: synchronous at prepareToPlay, otherwise a 10 Hz message-thread timer queues a build on a 1-thread pool; IRs load only while c_on is set; user IR path lives in the state tree ("userIR").
+- Kernel pick-up computes the new kernel's full tail once (one-off CPU spike per IR change); old kernels are deleted on the message thread.

@@ -6,11 +6,12 @@
 #include "Shared/Meters.h"
 #include "DSP/Engine.h"
 
-class ColossusAudioProcessor final : public juce::AudioProcessor
+class ColossusAudioProcessor final : public juce::AudioProcessor,
+                                     private juce::Timer
 {
 public:
     ColossusAudioProcessor();
-    ~ColossusAudioProcessor() override = default;
+    ~ColossusAudioProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -45,11 +46,26 @@ public:
     // Effective (macro + modulation) parameter values, for the UI and tests.
     const colossus::ParamEngine& getParamEngine() const noexcept { return paramEngine; }
 
+    // Convolution impulse: a user file (WAV / AIFF) selects "User".  The path
+    // is stored in the plug-in state.  Message thread.
+    void setUserImpulse (const juce::File& file);
+    juce::String getUserImpulseName() const;
+
 private:
     void runEngine (juce::AudioBuffer<float>&, bool bypassed);
+    void timerCallback() override;
+    // Builds the selected IR kernel (synchronously at prepare time, else on
+    // the loader thread) and hands it to the convolution engine.
+    void loadImpulse (bool synchronous);
 
     colossus::ParamEngine paramEngine;
     colossus::Engine engine { paramEngine, meters };
+
+    double preparedRate = 0.0;
+    int loadedIr = -1;
+    juce::String loadedUserPath;
+    // Declared last: destroyed first, so no loader job outlives the engine.
+    juce::ThreadPool irLoader { juce::ThreadPoolOptions {}.withThreadName ("Colossus IR loader").withNumberOfThreads (1) };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ColossusAudioProcessor)
 };

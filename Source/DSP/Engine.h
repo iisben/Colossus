@@ -41,6 +41,7 @@ public:
     // Total plug-in latency (oversampling + look-ahead only).  Fixed per sample rate.
     int getLatencySamples() const noexcept { return latency; }
     double getTailSeconds() const noexcept { return tailSeconds.load(); }
+    ConvolutionReverb& getConvolution() noexcept { return space.getConvolution(); }
 
     void process (float* L, float* R, int numSamples, bool hostBypass, const PlayInfo& info) noexcept;
 

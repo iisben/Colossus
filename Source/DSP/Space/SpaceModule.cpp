@@ -26,6 +26,8 @@ void SpaceModule::prepare (double sampleRate)
     enable.prepare (fs, 25.0f);
     revEnable.prepare (fs, 25.0f);
     dlyEnable.prepare (fs, 25.0f);
+    convEnable.prepare (fs, 30.0f);
+    conv.prepare (fs);
     preL.prepare ((int) (kMaxPredelayMs * 0.001 * fs) + 8);
     preR.prepare ((int) (kMaxPredelayMs * 0.001 * fs) + 8);
     preA = onePoleCoeff (0.08f, fs);
@@ -83,11 +85,14 @@ void SpaceModule::reset()
     wasIdle = ! enable.active();
     revIdle = ! revEnable.active();
     dlyIdle = ! dlyEnable.active();
+    convEnable.snap();
+    convIdle = ! convEnable.active();
+    conv.reset();
     resetReverb();
     delay.reset();
     duckEnv.reset();
     gateMix = gateMixTarget;
-    for (auto* r : { &dryGain, &wetGain, &erGain, &lateGain, &plateGain, &wetWidth, &duckAmt, &dlyLevel, &dlySend })
+    for (auto* r : { &dryGain, &wetGain, &erGain, &lateGain, &plateGain, &wetWidth, &duckAmt, &dlyLevel, &dlySend, &convLevel })
         r->reset (r->target);
 }
 
@@ -140,6 +145,9 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
     enable.setTarget (reverbOn || delayOn);
     revEnable.setTarget (reverbOn);
     dlyEnable.setTarget (delayOn);
+    const bool convOn = reverbOn && pe.on (P::cOn);
+    convEnable.setTarget (convOn);
+    convLevel.set (pe.get (P::cLevel) * 0.01f, kTick);
 
     const float sizeN = pe.get (P::sSize) * 0.01f;
     const float dist = pe.get (P::sDistance) * 0.01f;
@@ -254,6 +262,8 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
     float tail = 0.0f;
     if (reverbOn)
         tail = freezeAmt > 0.0f || fzTarget > 0.0f ? 120.0f : fdnCtl.rt60 * std::max (1.0f, loMult) + preMs * 0.001f;
+    if (convOn)
+        tail = std::max (tail, conv.getSeconds() + preMs * 0.001f + (float) conv.getLatency() / (float) fs);
     if (delayOn)
         tail = std::max (tail, delay.getTailSeconds() + (reverbOn && pe.get (P::dToVerb) > 0.0f ? fdnCtl.rt60 : 0.0f));
     tailSeconds = tail;
@@ -300,6 +310,10 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
     if (dlyRun && dlyIdle)
         delay.reset();
     dlyIdle = ! dlyRun;
+    const bool convRun = revRun && ! convEnable.idle();
+    if (convRun && convIdle)
+        conv.reset();
+    convIdle = ! convRun;
 
     // Delay first: its echoes may be sent into the reverb.
     if (dlyRun)
@@ -321,6 +335,14 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             const float d = std::max (0.0f, preCur);
             pL[(size_t) i] = d < 1.0f ? L[i] : preL.readHermite (d);
             pR[(size_t) i] = d < 1.0f ? R[i] : preR.readHermite (d);
+            if (convRun)
+            {
+                // The convolution engine's own block delay comes out of the pre-delay.
+                const float dc = d - (float) conv.getLatency();
+                const float in = 1.0f - freezeAmt;
+                cInL[(size_t) i] = in * (dc < 1.0f ? L[i] : preL.readHermite (dc));
+                cInR[(size_t) i] = in * (dc < 1.0f ? R[i] : preR.readHermite (dc));
+            }
         }
 
         // Early reflections, then the late field (fed with the pre-delayed
@@ -332,6 +354,8 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             const float send = dlySend.next();
             pL[ui] += 0.35f * eL[ui] + send * dL[ui];
             pR[ui] += 0.35f * eR[ui] + send * dR[ui];
+            cInL[ui] += send * dL[ui];
+            cInR[ui] += send * dR[ui];
         }
 
         // Line-count / matrix change: fade out, switch, reset, fade in.
@@ -357,6 +381,8 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             fdn.process (pL.data(), pR.data(), rL.data(), rR.data(), n);
         if (plateActive)
             plate.process (pL.data(), pR.data(), qL.data(), qR.data(), n);
+        if (convRun)
+            conv.process (cInL.data(), cInR.data(), cL.data(), cR.data(), n);
     }
 
     const bool switching = pendLines != fdnLines || pendMatrix != fdnMatrix;
@@ -376,6 +402,14 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             float r = (fdnActive ? wF * rR[ui] : 0.0f) + (plateActive ? wP * qR[ui] : 0.0f);
             l = tcHi[0].process (tcLo[0].process (l));
             r = tcHi[1].process (tcLo[1].process (r));
+            // Convolution vs algorithmic late field: equal-power blend.
+            const float blend = convEnable.next() * convLevel.next();
+            if (convRun)
+            {
+                const float wA = std::sqrt (1.0f - blend), wC = std::sqrt (blend);
+                l = wA * l + wC * cL[ui];
+                r = wA * r + wC * cR[ui];
+            }
             const float eg = erGain.next();
             l += eg * eL[ui];
             r += eg * eR[ui];
@@ -416,6 +450,8 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             plateGain.next();
             erGain.next();
             wetWidth.next();
+            convEnable.next();
+            convLevel.next();
         }
 
         const float de = dlyEnable.next(), dlv = dlyLevel.next() * de;

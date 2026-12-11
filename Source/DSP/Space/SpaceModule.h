@@ -6,6 +6,7 @@
 #include "DattorroPlate.h"
 #include "EarlyReflections.h"
 #include "StereoDelay.h"
+#include "ConvolutionReverb.h"
 #include "Params/ParamEngine.h"
 
 namespace colossus
@@ -30,6 +31,7 @@ public:
     void updateControl (const ParamEngine& pe, bool reverbOn, bool delayOn, double bpm, const SpaceImpactControl& impact);
     void process (float* L, float* R, int n, const AnalysisView& an) noexcept;
     float getTailSeconds() const noexcept { return tailSeconds; }
+    ConvolutionReverb& getConvolution() noexcept { return conv; }
 
 private:
     void resetReverb();
@@ -78,6 +80,13 @@ private:
     bool swellArmed = true, swellGap = true;
 
     std::array<float, dsp::kTick> pL {}, pR {}, eL {}, eR {}, rL {}, rR {}, qL {}, qR {}, dL {}, dR {};
+
+    // Convolution engine (blended against the algorithmic late field).
+    ConvolutionReverb conv;
+    dsp::Enabler convEnable;
+    dsp::Ramp convLevel;
+    bool convIdle = true;
+    std::array<float, dsp::kTick> cInL {}, cInR {}, cL {}, cR {};
     float tailSeconds = 5.0f;
 };
 } // namespace colossus

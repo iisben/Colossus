@@ -55,7 +55,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Tools/IRGen/IRGen.cpp)
         COMMENT "Generating factory impulse responses"
         VERBATIM)
     add_custom_target(ColossusGenerateIRs DEPENDS ${COLOSSUS_IR_FILES})
-    juce_add_binary_data(ColossusIRData NAMESPACE ColossusIRs SOURCES ${COLOSSUS_IR_FILES})
+    juce_add_binary_data(ColossusIRData HEADER_NAME ColossusIRData.h NAMESPACE ColossusIRs SOURCES ${COLOSSUS_IR_FILES})
     add_dependencies(ColossusIRData ColossusGenerateIRs)
     set(COLOSSUS_HAS_IRS 1)
 else()

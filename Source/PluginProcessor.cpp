@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Params/ParamLayout.h"
+#include "DSP/Space/IRLibrary.h"
 
 ColossusAudioProcessor::ColossusAudioProcessor()
     : AudioProcessor (BusesProperties()
@@ -9,12 +10,75 @@ ColossusAudioProcessor::ColossusAudioProcessor()
       apvts (*this, &undoManager, "COLOSSUS", colossus::createParameterLayout())
 {
     paramEngine.attach (apvts);
+    startTimerHz (10);
+}
+
+ColossusAudioProcessor::~ColossusAudioProcessor()
+{
+    stopTimer();
+    irLoader.removeAllJobs (true, 10000);
 }
 
 void ColossusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    irLoader.removeAllJobs (true, 10000);
     engine.prepare (sampleRate, samplesPerBlock, isNonRealtime());
     setLatencySamples (engine.getLatencySamples());
+    preparedRate = sampleRate;
+    loadedIr = -1;
+    loadImpulse (true);
+}
+
+void ColossusAudioProcessor::loadImpulse (bool synchronous)
+{
+    const auto key = [] (colossus::P p) { return colossus::spec (p).key; };
+    if (apvts.getRawParameterValue (key (colossus::P::cOn))->load() < 0.5f)
+        return;   // loaded lazily, when the engine is switched on
+    const int choice = juce::roundToInt (apvts.getRawParameterValue (key (colossus::P::cIr))->load());
+    const juce::String userPath = apvts.state.getProperty ("userIR").toString();
+    loadedIr = choice;
+    loadedUserPath = userPath;
+    const double rate = preparedRate;
+    auto build = [choice, userPath, rate] {
+        juce::AudioBuffer<float> ir;
+        double irRate = 0.0;
+        const bool ok = choice == colossus::IRLibrary::kUserIndex
+                            ? colossus::IRLibrary::loadFile (juce::File (userPath), ir, irRate)
+                            : colossus::IRLibrary::loadFactory (choice, ir, irRate);
+        if (! ok)
+            ir.setSize (1, 0);
+        return colossus::ConvolutionReverb::buildKernel (ir, ok ? irRate : rate, rate);
+    };
+    if (synchronous)
+        engine.getConvolution().installNow (build());
+    else
+        irLoader.addJob ([this, build] { engine.getConvolution().submit (build()); });
+}
+
+void ColossusAudioProcessor::timerCallback()
+{
+    engine.getConvolution().collectGarbage();
+    if (preparedRate <= 0.0)
+        return;
+    const auto key = [] (colossus::P p) { return colossus::spec (p).key; };
+    const int choice = juce::roundToInt (apvts.getRawParameterValue (key (colossus::P::cIr))->load());
+    const juce::String userPath = apvts.state.getProperty ("userIR").toString();
+    if (choice != loadedIr || (choice == colossus::IRLibrary::kUserIndex && userPath != loadedUserPath))
+        loadImpulse (false);
+}
+
+void ColossusAudioProcessor::setUserImpulse (const juce::File& file)
+{
+    apvts.state.setProperty ("userIR", file.getFullPathName(), nullptr);
+    if (auto* p = apvts.getParameter (colossus::spec (colossus::P::cIr).key))
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) colossus::IRLibrary::kUserIndex));
+    loadedIr = -1;
+}
+
+juce::String ColossusAudioProcessor::getUserImpulseName() const
+{
+    const juce::String path = apvts.state.getProperty ("userIR").toString();
+    return path.isEmpty() ? juce::String() : juce::File (path).getFileNameWithoutExtension();
 }
 
 void ColossusAudioProcessor::setNonRealtime (bool isNonRealtime) noexcept

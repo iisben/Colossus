@@ -1,0 +1,341 @@
+#include "ConvolutionReverb.h"
+#include <utility>
+
+namespace colossus
+{
+int ConvolutionReverb::blockSizeFor (double rate) noexcept
+{
+    return rate <= 50000.0 ? 512 : rate <= 100000.0 ? 1024 : 2048;
+}
+
+std::unique_ptr<ConvolutionReverb::Kernel> ConvolutionReverb::buildKernel (const juce::AudioBuffer<float>& ir, double irRate, double rate)
+{
+    auto k = std::make_unique<Kernel>();
+    k->B = blockSizeFor (rate);
+    k->fs = rate;
+    const int B = k->B, N = 2 * B, bins = B + 1;
+    if (ir.getNumChannels() < 1 || ir.getNumSamples() < 1 || irRate <= 0.0)
+        return k;
+
+    // Resample each channel to the processing rate (4-point Lagrange) and cap the length.
+    const double ratio = irRate / rate;
+    const int maxLen = (int) (kMaxSeconds * rate);
+    int len = std::min (maxLen, (int) std::ceil (ir.getNumSamples() / ratio));
+    std::vector<float> x[2];
+    for (int c = 0; c < 2; ++c)
+    {
+        const int src = std::min (c, ir.getNumChannels() - 1);
+        x[c].assign ((size_t) len, 0.0f);
+        if (std::abs (ratio - 1.0) < 1.0e-9)
+            std::copy (ir.getReadPointer (src), ir.getReadPointer (src) + len, x[c].begin());
+        else
+        {
+            std::vector<float> padded ((size_t) ir.getNumSamples() + 16, 0.0f);
+            std::copy (ir.getReadPointer (src), ir.getReadPointer (src) + ir.getNumSamples(), padded.begin());
+            juce::LagrangeInterpolator interp;
+            interp.process (ratio, padded.data(), x[c].data(), len);
+        }
+    }
+    // Trim trailing silence (saves partitions), fade a truncated tail.
+    int last = 0;
+    for (int c = 0; c < 2; ++c)
+        for (int i = len - 1; i > last; --i)
+            if (std::abs (x[c][(size_t) i]) > 1.0e-5f)
+            {
+                last = i;
+                break;
+            }
+    len = last + 1;
+    if ((double) ir.getNumSamples() / ratio > (double) maxLen)
+    {
+        const int fade = std::min (len, (int) (0.1 * rate));
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < fade; ++i)
+                x[c][(size_t) (len - fade + i)] *= 0.5f + 0.5f * std::cos (juce::MathConstants<float>::pi * (float) i / (float) fade);
+    }
+    // Energy normalisation (same gain for both channels keeps the IR's balance).
+    double e = 0.0;
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < len; ++i)
+            e += (double) x[c][(size_t) i] * x[c][(size_t) i];
+    const float g = e > 1.0e-20 ? (float) (1.0 / std::sqrt (0.5 * e)) : 0.0f;
+
+    // Partition spectra.
+    k->P = (len + B - 1) / B;
+    k->seconds = (float) len / (float) rate;
+    juce::dsp::FFT fft (juce::roundToInt (std::log2 ((double) N)));
+    std::vector<float> w ((size_t) (2 * N));
+    for (int c = 0; c < 2; ++c)
+    {
+        k->re[c].assign ((size_t) (k->P * bins), 0.0f);
+        k->im[c].assign ((size_t) (k->P * bins), 0.0f);
+        for (int p = 0; p < k->P; ++p)
+        {
+            std::fill (w.begin(), w.end(), 0.0f);
+            for (int i = 0; i < B && p * B + i < len; ++i)
+                w[(size_t) i] = g * x[c][(size_t) (p * B + i)];
+            fft.performRealOnlyForwardTransform (w.data(), true);
+            for (int b = 0; b < bins; ++b)
+            {
+                k->re[c][(size_t) (p * bins + b)] = w[(size_t) (2 * b)];
+                k->im[c][(size_t) (p * bins + b)] = w[(size_t) (2 * b + 1)];
+            }
+        }
+    }
+    return k;
+}
+
+ConvolutionReverb::~ConvolutionReverb()
+{
+    delete cur.k;
+    delete old.k;
+    for (auto*& k : parked)
+        delete std::exchange (k, nullptr);
+    delete pending.exchange (nullptr);
+    delete retired.exchange (nullptr);
+}
+
+void ConvolutionReverb::prepare (double rate)
+{
+    fs = rate;
+    B = blockSizeFor (fs);
+    N = 2 * B;
+    bins = B + 1;
+    Pmax = (int) std::ceil (kMaxSeconds * fs / B) + 1;
+    fft = std::make_unique<juce::dsp::FFT> (juce::roundToInt (std::log2 ((double) N)));
+    for (int c = 0; c < 2; ++c)
+    {
+        fdlRe[c].assign ((size_t) (Pmax * bins), 0.0f);
+        fdlIm[c].assign ((size_t) (Pmax * bins), 0.0f);
+        inBuf[c].assign ((size_t) B, 0.0f);
+        prevIn[c].assign ((size_t) B, 0.0f);
+        for (auto* s : { &cur, &old })
+        {
+            s->accRe[c].assign ((size_t) bins, 0.0f);
+            s->accIm[c].assign ((size_t) bins, 0.0f);
+            s->out[c].assign ((size_t) B, 0.0f);
+        }
+    }
+    work.assign ((size_t) (2 * N), 0.0f);
+    // Audio is stopped: every kernel can go.
+    delete cur.k;
+    delete old.k;
+    cur.k = old.k = nullptr;
+    for (auto*& k : parked)
+        delete std::exchange (k, nullptr);
+    delete pending.exchange (nullptr);
+    delete retired.exchange (nullptr);
+    seconds = 0.0f;
+    reset();
+}
+
+void ConvolutionReverb::reset() noexcept
+{
+    for (int c = 0; c < 2; ++c)
+    {
+        std::fill (fdlRe[c].begin(), fdlRe[c].end(), 0.0f);
+        std::fill (fdlIm[c].begin(), fdlIm[c].end(), 0.0f);
+        std::fill (inBuf[c].begin(), inBuf[c].end(), 0.0f);
+        std::fill (prevIn[c].begin(), prevIn[c].end(), 0.0f);
+        for (auto* s : { &cur, &old })
+        {
+            std::fill (s->accRe[c].begin(), s->accRe[c].end(), 0.0f);
+            std::fill (s->accIm[c].begin(), s->accIm[c].end(), 0.0f);
+            std::fill (s->out[c].begin(), s->out[c].end(), 0.0f);
+        }
+    }
+    cur.tailDone = old.tailDone = 1;
+    newest = 0;
+    fill = 0;
+    // A running cross-fade simply completes.
+    xf = 1.0f;
+}
+
+void ConvolutionReverb::installNow (std::unique_ptr<Kernel> k)
+{
+    delete cur.k;
+    delete old.k;
+    old.k = nullptr;
+    cur.k = (k != nullptr && k->B == B) ? k.release() : nullptr;
+    seconds = cur.k != nullptr ? cur.k->seconds : 0.0f;
+    reset();
+}
+
+void ConvolutionReverb::submit (std::unique_ptr<Kernel> k)
+{
+    delete pending.exchange (k.release());
+}
+
+void ConvolutionReverb::collectGarbage()
+{
+    delete retired.exchange (nullptr);
+}
+
+void ConvolutionReverb::retire (Kernel* k) noexcept
+{
+    if (k == nullptr)
+        return;
+    Kernel* expected = nullptr;
+    if (retired.compare_exchange_strong (expected, k))
+        return;
+    for (auto*& slot : parked)
+        if (slot == nullptr)
+        {
+            slot = k;
+            return;
+        }
+    // Unreachable in practice (one IR request per message-thread tick, and
+    // that tick collects garbage first); never leak.
+    delete k;
+}
+
+void ConvolutionReverb::accumulate (Slot& s, int upTo) noexcept
+{
+    if (s.k == nullptr)
+        return;
+    const int P = s.k->P;
+    upTo = std::min (upTo, P);
+    for (int p = s.tailDone; p < upTo; ++p)
+    {
+        // Partition p of the next output pairs with the input block p - 1 back.
+        const int slot = ((newest - (p - 1)) % Pmax + Pmax) % Pmax;
+        for (int c = 0; c < 2; ++c)
+        {
+            const float* xr = fdlRe[c].data() + slot * bins;
+            const float* xi = fdlIm[c].data() + slot * bins;
+            const float* hr = s.k->re[c].data() + p * bins;
+            const float* hi = s.k->im[c].data() + p * bins;
+            float* ar = s.accRe[c].data();
+            float* ai = s.accIm[c].data();
+            for (int b = 0; b < bins; ++b)
+            {
+                ar[b] += xr[b] * hr[b] - xi[b] * hi[b];
+                ai[b] += xr[b] * hi[b] + xi[b] * hr[b];
+            }
+        }
+    }
+    s.tailDone = std::max (s.tailDone, upTo);
+}
+
+void ConvolutionReverb::finishBlock (Slot& s) noexcept
+{
+    if (s.k == nullptr || s.k->P == 0)
+    {
+        for (int c = 0; c < 2; ++c)
+            std::fill (s.out[c].begin(), s.out[c].end(), 0.0f);
+        return;
+    }
+    for (int c = 0; c < 2; ++c)
+    {
+        const float* xr = fdlRe[c].data() + newest * bins;
+        const float* xi = fdlIm[c].data() + newest * bins;
+        const float* hr = s.k->re[c].data();
+        const float* hi = s.k->im[c].data();
+        for (int b = 0; b < bins; ++b)
+        {
+            work[(size_t) (2 * b)] = s.accRe[c][(size_t) b] + xr[b] * hr[b] - xi[b] * hi[b];
+            work[(size_t) (2 * b + 1)] = s.accIm[c][(size_t) b] + xr[b] * hi[b] + xi[b] * hr[b];
+        }
+        std::fill (work.begin() + 2 * bins, work.end(), 0.0f);
+        fft->performRealOnlyInverseTransform (work.data());
+        std::copy (work.begin() + B, work.begin() + N, s.out[c].begin());
+        std::fill (s.accRe[c].begin(), s.accRe[c].end(), 0.0f);
+        std::fill (s.accIm[c].begin(), s.accIm[c].end(), 0.0f);
+    }
+    s.tailDone = 1;
+}
+
+void ConvolutionReverb::runBlock() noexcept
+{
+    // 1. Hand parked kernels to the message thread; retire a finished
+    //    cross-fade; pick up a new kernel (its whole tail sum over the
+    //    existing history is computed now, before the new block enters).
+    for (auto*& k : parked)
+        if (k != nullptr)
+        {
+            Kernel* expected = nullptr;
+            if (retired.compare_exchange_strong (expected, k))
+                k = nullptr;
+        }
+    if (xf >= 1.0f && old.k != nullptr)
+        retire (std::exchange (old.k, nullptr));
+    if (old.k == nullptr)
+        if (Kernel* k = pending.exchange (nullptr))
+        {
+            if (k->B != B)
+                retire (k);
+            else
+            {
+                std::swap (old, cur);
+                cur.k = k;
+                cur.tailDone = 1;
+                for (int c = 0; c < 2; ++c)
+                {
+                    std::fill (cur.accRe[c].begin(), cur.accRe[c].end(), 0.0f);
+                    std::fill (cur.accIm[c].begin(), cur.accIm[c].end(), 0.0f);
+                }
+                xf = 0.0f;
+                xfStep = 1.0f / std::max ((float) B, 0.05f * (float) fs);
+                seconds = k->seconds;
+            }
+        }
+
+    // 2. Complete the tail sums (they pair with the blocks already stored).
+    if (cur.k != nullptr)
+        accumulate (cur, cur.k->P);
+    if (old.k != nullptr)
+        accumulate (old, old.k->P);
+
+    // 3. Newest input block -> spectrum into the frequency-domain delay line.
+    newest = (newest + 1) % Pmax;
+    for (int c = 0; c < 2; ++c)
+    {
+        std::copy (prevIn[c].begin(), prevIn[c].end(), work.begin());
+        std::copy (inBuf[c].begin(), inBuf[c].end(), work.begin() + B);
+        std::fill (work.begin() + N, work.end(), 0.0f);
+        fft->performRealOnlyForwardTransform (work.data(), true);
+        float* xr = fdlRe[c].data() + newest * bins;
+        float* xi = fdlIm[c].data() + newest * bins;
+        for (int b = 0; b < bins; ++b)
+        {
+            xr[b] = work[(size_t) (2 * b)];
+            xi[b] = work[(size_t) (2 * b + 1)];
+        }
+        std::swap (prevIn[c], inBuf[c]);
+    }
+
+    // 4. Head partition + inverse FFT -> the next B output samples.
+    finishBlock (cur);
+    if (old.k != nullptr)
+        finishBlock (old);
+}
+
+void ConvolutionReverb::process (const float* inL, const float* inR, float* outL, float* outR, int n) noexcept
+{
+    for (int i = 0; i < n; ++i)
+    {
+        inBuf[0][(size_t) fill] = inL[i];
+        inBuf[1][(size_t) fill] = inR[i];
+        float l = cur.out[0][(size_t) fill], r = cur.out[1][(size_t) fill];
+        if (xf < 1.0f)
+        {
+            const float a = xf;
+            l = old.out[0][(size_t) fill] + a * (l - old.out[0][(size_t) fill]);
+            r = old.out[1][(size_t) fill] + a * (r - old.out[1][(size_t) fill]);
+            xf = std::min (1.0f, xf + xfStep);
+        }
+        outL[i] = l;
+        outR[i] = r;
+        if (++fill == B)
+        {
+            fill = 0;
+            runBlock();
+        }
+    }
+    // Spread the next block's tail sum over the block (proportional to progress).
+    if (cur.k != nullptr && cur.k->P > 1)
+        accumulate (cur, 1 + (int) (((int64_t) (cur.k->P - 1) * fill + B - 1) / B));
+    if (old.k != nullptr && xf < 1.0f && old.k->P > 1)
+        accumulate (old, 1 + (int) (((int64_t) (old.k->P - 1) * fill + B - 1) / B));
+}
+} // namespace colossus
