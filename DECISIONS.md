@@ -92,11 +92,7 @@
 - A macro above its neutral point engages the modules it drives (THICKNESS/LOUDNESS/MOTION are off by default, so DENSITY/AIR/MOTION would otherwise be dead).
 - Macro tuning measured at steady state (10 s sources, 4 s settle): auto-gain needs ~3 s after a 10 s reverb builds up. Targets met on pass 2 of 3.
 - Module tests pin m_size = 40 (macro neutral).
-- UI accent: cold violet (#8C6BFF) on near-black; red only for clip / negative correlation. Avenir Next (system) with fallback; no bundled fonts.
-- UI laid out at 1120x700 and scaled with an affine transform (aspect-locked 1.6, 60-200 %): vector-sharp at any size; editor width saved in state.
-- Advanced tabs auto-generated from the X-macro table (sections = cards, masonry layout); MOD tab = LFO 1/2 + envelope + 8-slot matrix.
 - Undo/redo = own gesture-level snapshot history (mouse down/up, wheel idle 400 ms, preset load, A/B), not APVTS UndoManager — host automation never floods it.
-- Effective values (macros + modulation) shown as a thin outer ring on Advanced knobs, read from per-param atomics in ParamEngine.
 - User presets: XML (.colossuspreset, plain values) in ~/Library/Audio/Presets/Benerator Audio/Colossus; missing params load as defaults.
 - Factory presets are C++ tables of plain values (unlisted = default), so they survive parameter additions and are testable; categories per spec, 48 presets.
 - Engine::reset applies macro offsets + Braam limits before snapping smoothers: presets/renders start at their effective values (no start-up glide).
@@ -106,4 +102,22 @@
 - pluginval's AU "Current program is -1" warning is left as is: a single program is JUCE's default; exposing 48 host programs risks hosts calling setCurrentProgram over restored sessions. Presets live in our own browser.
 - Standalone installs to ~/Applications (no admin rights); install only ever replaces Colossus' own bundles (rsync --delete scoped to the bundle).
 - CPU harness: 8 s of drums+pad per preset after 1 s warm-up, single thread, % = processing time / audio time; numbers in README/MANUAL are from an M4 Pro.
-- MANUAL's parameter reference is generated from ParamDefs.h (one table per tab), so it matches the host-visible IDs, ranges and defaults.
+- MANUAL's parameter reference is generated from ParamDefs.h (one table per module), so it matches the host-visible IDs, ranges and defaults.
+
+## UI: "Colossus 01 by iisben" (replaces the M14 editor)
+
+- Concept "the site": the window is one architectural elevation. A black twin-slab monument stands on a ground line; a 20 px human figure beside it is the dry sound. The plug-in's promise (any sound, huge) is the picture: SIZE = the monument's height (0 = no taller than the figure, 100 = it leaves the frame).
+- No knobs anywhere. Length is magnitude: SIZE and the six macros are slabs dragged up from the ground (monument, pillars), every module parameter is a bar, trims are draggable numbers. One gesture grammar: relative drag, Shift = fine, double-click / Alt-click = reset, double-click a value = type it.
+- Each macro has its own visible effect on the monument, so the picture can be read back: WIDTH parts the slabs (the fissure), DEPTH pales the stone and raises haze, WEIGHT broadens the base, DENSITY packs the strata, AIR lights the top (beam, motes), MOTION drifts the mist, MIX fades the stone to a dashed outline, FREEZE turns the scene ice-blue, an IMPACT hit sends a ring along the ground.
+- Every decorative element is a meter: the sun's rays = stereo field (polar, 61 rays; up = mono, fan = wide), mountain range = output spectrum (+4.5 dB/oct tilt, peak-hold ridge), fissure brightness = signal energy, edge columns = IN / OUT levels with limiter GR and auto-gain. Red appears only for clip, limiter reduction and negative correlation (the wide rays turn red from correlation < 0, not merely for being wide: a decorrelated reverb is wide but not out of phase).
+- Palette: near-black basalt, bone text, one amber accent ("the light"), ice-blue reserved for FREEZE, red reserved for alarms. System faces only (DIN Condensed for display, DIN Alternate for labels, Avenir Next for running text); no bundled or downloaded fonts.
+- Canvas 1440 x 900 scaled as a whole by an affine transform (aspect-locked 1.6, 70-200 %); opens at 100 % or as large as the primary display allows; the scale is stored in the state tree ("uiScale").
+- Navigation = the signal chain: nine foundation stones in processing order (verified against Engine.cpp) + MOD. Power mark on the stone switches the module, the stone body opens its page; a "MACRO" tag shows a module that is off but kept processing by a macro (mirrors MacroLayer / Engine).
+- Module pages are generated from the X-macro table (sections = cards; packed tallest-first into four columns so the largest module, SPACE with 47 parameters, fits without scrolling). The IN / OUT columns and a miniature stereo field + spectrum stay visible on every page.
+- Effective values (macros + modulation) are a bright tick on each bar, read from per-param atomics in ParamEngine. A marker that would strike through a row's name or value is cut to two ticks above and below the text.
+- Hints live in a status line (what is under the pointer; the value while dragging) instead of floating tooltips.
+- Preset browser is a sheet over the site (categories with counts + a grid); loading keeps it open for auditioning.
+- Undo steps: drags and clicks are bracketed by the editor's mouse listener (mouse down .. up); changes that happen outside a press (double-click reset, typed value, menu choice, wheel) open their own step in the control. Toggles act on mouse-up so the "before" snapshot is taken first.
+- Paint cost: the sky, the level columns' backdrop, the monument's stone (everything that depends only on the macros) and the stretched mist bands are cached images at device resolution (capped at 2x); a frame draws only what the signal moves (fissure, rays, range, mist, motes). Nothing repaints while the meters are unchanged (silence costs no CPU). Measured with CoreGraphics on an M4 Pro: about 1.7 ms per animated frame at 1x, 6-7 ms at 2x (was 12 / 31 ms before caching); a whole-window repaint about 6 ms.
+- Image draws with a global opacity and ARGB cross-fades were measured to be several times slower in CoreGraphics than opaque blits or mask fills, so the signal-driven light is drawn as small gradient fills and the mist as single-channel masks.
+- The plug-in identity is unchanged (company "Benerator Audio", codes Bnra / Clss, bundle id, preset folder): only the interface carries the "COLOSSUS 01 / iisben" branding, so existing sessions and presets keep loading.

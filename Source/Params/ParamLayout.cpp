@@ -80,6 +80,8 @@ juce::String formatValue (const ParamSpec& s, float v, int maxChars)
 {
     juce::String out;
     const juce::String unit (s.unit);
+    // juce::String (value, 0) prints every digit it has: whole numbers are rounded here instead.
+    auto fixed = [] (float value, int places) { return places > 0 ? juce::String (value, places) : juce::String (juce::roundToInt (value)); };
     if (s.kind == Kind::Bool)
         out = v >= 0.5f ? "On" : "Off";
     else if (s.kind == Kind::Choice)
@@ -88,9 +90,9 @@ juce::String formatValue (const ParamSpec& s, float v, int maxChars)
         out = noteName (juce::roundToInt (v));
     else if (unit == "Hz")
         out = v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz"
-                           : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " Hz";
+                           : fixed (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " Hz";
     else if (unit == "ms")
-        out = v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : juce::String (v, v < 10.0f ? 1 : 0) + " ms";
+        out = v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : fixed (v, v < 10.0f ? 1 : 0) + " ms";
     else if (unit == "s")
         out = juce::String (v, v < 10.0f ? 2 : 1) + " s";
     else if (unit == "dB")

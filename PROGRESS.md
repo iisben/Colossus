@@ -14,10 +14,11 @@ partitioned convolution with 5 build-time generated IRs + user IRs), TIME (PaulS
 freeze, granular cloud, resonator bank), MOTION (auto-pan/rotary + Doppler, breathing, filter, 2 LFOs + envelope,
 8-slot matrix), IMPACT (hit detector, sub drop, tail boost, contrast, Braam) and SAFETY (bass mono, mono-safe, tilt,
 K-weighted auto-gain, phase-aligned mix, oversampled soft clip + look-ahead limiter). A bipolar SIZE macro and 7
-macros drive it all; a scalable vector UI (giant SIZE, goniometer, correlation, spectrum, meters, 10 Advanced tabs,
-preset browser, A/B, undo/redo); 48 factory presets in 10 categories. README.md and MANUAL.md document it.
+macros drive it all; a scalable vector UI (see "UI redesign" below: the monument, six macro pillars, stereo-field
+sun, spectrum range, level columns, nine module pages + MOD, preset browser, A/B, undo/redo); 48 factory presets in
+10 categories. README.md and MANUAL.md document it.
 
-**Test results.** `scripts/test.sh`: 86 test cases, 2135 assertions, all pass, 0 compiler warnings (-Wall -Wextra).
+**Test results.** `scripts/test.sh`: 88 test cases, 2440 assertions (after the UI redesign), all pass, 0 compiler warnings (-Wall -Wextra).
 Covers every module, latency (reported == measured, 4.0 ms at 48 kHz, fixed), dry/wet null, state round-trip,
 block-size invariance (1/odd sizes), the Section 8 battery over all 48 presets + default at SIZE 0/25/50/75/100
 (peak <= ceiling, no NaN/DC/runaway, tails < -90 dBFS within 2x decay, silence -> silence), mono compatibility,
@@ -34,13 +35,33 @@ PASSES on VST3 and AU (and on the x86_64 slice under Rosetta); `auval -v aufx Cl
 - Harmonizer layers have no formant preservation.
 - Factory presets live in Colossus' own browser; hosts see one program (pluginval notes "current program -1" on AU).
 - Ad-hoc signed, not notarized: on another Mac, Gatekeeper must be told to allow it.
-- The UI was verified with offscreen snapshots and pluginval's editor tests, not hands-on in a DAW. CPU was measured
+- The UI was verified with offscreen snapshots, synthetic pointer tests and pluginval's editor tests, not hands-on in
+  a DAW (text entry, popup menus, the file chooser and host-driven resizing have not been tried in a live window). CPU was measured
   on Apple Silicon only (Intel slice validated under Rosetta, not benchmarked).
 - TIME textures and Doppler are wet-only and not latency-compensated (by design, per spec); user IRs up to 60 s / 2 ch.
 
 **Three presets to try first.** *Cathedral of Ash* (Pads: SIZE-driven dark cathedral with convolution and a touch
 of shimmer), *Void Choir* (Vocals: ducked hall + ping-pong delay, the words stay clear), *Braam Colossus* (Trailer:
 one hit or held note becomes a trailer braam with sub drop and the Void IR).
+
+## UI redesign: "Colossus 01 by iisben" (after M17)
+
+The M14 editor (violet card dashboard, 1120 x 700, knobs and tabs) was replaced by a concept-driven interface: the
+window is a building site in elevation, SIZE is the height of a black twin-slab monument dragged up from the ground,
+the six macros are stone pillars, every other mark is a meter, and the nine modules are foundation stones in signal
+order that open full parameter pages. No knobs; 1440 x 900, resizable 70-200 %. Design notes are in DECISIONS.md
+("UI: Colossus 01 by iisben"), the user guide in MANUAL.md. DSP, parameters, presets and plug-in identity are
+untouched; the only non-UI change is `formatValue` printing whole numbers for zero-decimal parameters.
+
+- Files: `Source/UI/` Theme, Controls, Telemetry, Monument, Gauges, Foundation, Modules, ModulePage, PresetBrowser,
+  TopBar; `PluginEditor`; `Tests/UITests.cpp`. Removed: MainPage, AdvancedPage, Visualizers.
+- Verified: `scripts/build.sh` (VST3, AU, Standalone) with 0 warnings; `scripts/test.sh` 88 test cases, 2440
+  assertions, all pass (UI tests: a snapshot of every view at several scales, a control for every parameter, synthetic
+  pointer drags / resets / toggles and their undo steps); pluginval 1.0.4 strictness 10 passes on the VST3 in the build
+  folder; an animated frame paints in about 1.7 ms at 1x and 6-7 ms at 2x (CoreGraphics, M4 Pro).
+- Installed with `scripts/validate.sh`: pluginval strictness 10 passes on the installed VST3 and AU, and
+  `auval -v aufx Clss Bnra` passes.
+- Not done: no hands-on session in a DAW.
 
 ## Milestones
 
@@ -61,3 +82,4 @@ one hit or held note becomes a trailer braam with sub drop and the Void IR).
 - [x] M15 Factory presets
 - [x] M16 Full test pass, pluginval, auval, CPU
 - [x] M17 Docs + install script
+- [x] UI redesign (Colossus 01 by iisben)

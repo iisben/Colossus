@@ -2,14 +2,23 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "UI/Foundation.h"
+#include "UI/Gauges.h"
+#include "UI/ModulePage.h"
+#include "UI/Monument.h"
+#include "UI/PresetBrowser.h"
+#include "UI/Telemetry.h"
 #include "UI/Theme.h"
 #include "UI/TopBar.h"
-#include "UI/MainPage.h"
-#include "UI/AdvancedPage.h"
 
-// The whole UI is laid out at a fixed design size (1120 x 700) and scaled
-// with an affine transform, so it is resizable (aspect-locked) and stays
-// vector-sharp at any size / retina scale.
+// COLOSSUS 01.  One fixed 1440 x 900 canvas, scaled as a whole (70 - 200 %,
+// aspect-locked), so the vector UI stays sharp at any size:
+//
+//   top bar      mark, preset, A / B, undo, power
+//   the site     the monument (SIZE, six macro pillars, mix, every meter), or a
+//                module page / the preset browser laid over it; the IN and OUT
+//                level columns stand at its edges in every view
+//   foundation   the nine modules in signal order + MOD, and the status line
 class ColossusAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -24,30 +33,35 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
-    static constexpr int kBaseW = 1120, kBaseH = 700;
+    static constexpr int kBaseW = colossus::ui::lay::W, kBaseH = colossus::ui::lay::H;
+    static constexpr double kMinScale = 0.7, kMaxScale = 2.0;
 
-    // For tests / screenshots.
+    void showView (int view);        // -1: the monument, 0..9: a module page (9 = MOD)
+    int currentView() const noexcept { return view; }
+    void showPresets (bool open);    // the preset browser, over whatever view is current
     void tickForTest() { timerCallback(); }
-    void showPage (int page);
-    colossus::ui::AdvancedPage& getAdvancedPage() noexcept { return advanced; }
 
 private:
     class Root final : public juce::Component
     {
     public:
         void paint (juce::Graphics&) override;
-        bool mainPage = true;
     };
 
     void timerCallback() override;
+    void updateHint();
 
     ColossusAudioProcessor& proc;
     colossus::ui::LookAndFeel lnf;
+    colossus::ui::Telemetry telemetry;
     Root root;
+    colossus::ui::Monument monument;
+    colossus::ui::ModulePages pages;
+    colossus::ui::LevelColumn levelIn, levelOut;
+    colossus::ui::Foundation foundation;
     colossus::ui::TopBar top;
-    colossus::ui::MainPage main;
-    colossus::ui::AdvancedPage advanced;
-    juce::TooltipWindow tooltips { nullptr, 600 };
+    colossus::ui::PresetBrowser browser;
+    int view = -1;
     double lastWheelMs = 0.0;
     bool wheelGesture = false;
 

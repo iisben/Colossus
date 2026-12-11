@@ -8,75 +8,119 @@ loudness stays matched to the input so "bigger" never just means "louder". A lim
 ## Quick start
 
 1. Insert Colossus on a track or bus (stereo, or mono in → stereo out).
-2. Turn **SIZE**. At 0 the sound passes through untouched. Around 40 (the default) it sits in a room, past 70 it
-   becomes a cathedral, and at 100 it is colossal: an 8–12 second, wide, dark space that stays mono-safe.
-3. Shape the result with the seven macros under SIZE: **Width, Depth, Weight, Density, Air, Motion, Mix**.
-4. Or start from a factory preset: click the preset name in the top bar and pick a category.
+2. Drag the **monument** in the middle of the window upwards. Its height is **SIZE**. At 0 the sound passes through
+   untouched and the monument is no taller than the small figure standing next to it. Around 40 (the default) the
+   sound sits in a room, past 70 it becomes a cathedral, and at 100 it is colossal: the monument leaves the frame and
+   you get an 8–12 second, wide, dark space that stays mono-safe.
+3. Shape the result by raising the six **pillars** either side of it (**Width, Depth, Weight** on the left,
+   **Density, Air, Motion** on the right) and set the dry/wet **Mix** on the bar under the ground line.
+4. Or start from a factory preset: click the preset name in the top bar.
 
-Every macro is a "more of this" control. At 0 it does nothing, and turning it up pushes several Advanced parameters
-together along tuned curves. Macros add to the Advanced settings and never move the knobs on the Advanced page. Each
-knob there shows a thin ring with the value the macros are currently driving it to.
+Every macro is a "more of this" control. At 0 it does nothing, and raising it pushes several module parameters
+together along tuned curves. Macros add to the settings on the module pages and never move them. Each bar on a module
+page shows a bright tick at the value the macros are currently driving it to.
 
-## The main page
+## How the window works
 
-**SIZE** (the giant knob) is bipolar around 40:
+Colossus 01 has no knobs. Everything is a slab you drag, and length is magnitude: pillars rise, bars extend, the
+monument grows.
+
+- **Drag** a pillar, the monument or a number up and down; drag a bar left and right. Hold **Shift** for fine steps.
+- **Double-click** (or Alt-click) resets a control to its default. On a module page, double-click the *value* to
+  type one.
+- The **status line** at the bottom says what is under the pointer and how to use it. While you drag, it shows the
+  value.
+- The window opens at 1440 × 900 (or as large as your screen allows) and can be resized by dragging its corner
+  (70–200 %, fixed aspect ratio). Everything is drawn as vectors, so it stays sharp. The size is remembered with the
+  session.
+
+The window has four parts, top to bottom: the **top bar** (presets, A/B, undo, power), the **site** (the monument,
+or a module page or the preset browser laid over it), the **foundation** (the nine modules in signal order) and the
+status line. The **IN** and **OUT** level columns stand at the left and right edges in every view.
+
+## The monument
+
+**SIZE** is the height of the monument, read off the ruler on its left. It is bipolar around 40 ("AS SET" on the
+ruler):
 
 - **0–40** shrinks the current space down to nothing. Reverb mix, pre-delay, distance, extra width and
   decorrelation fade out, and the decay shortens. SIZE 0 is a clean pass-through apart from the safety stage
   (residual below −40 dB).
-- **40** plays the Advanced settings exactly as set. This is the "room" a preset defines.
+- **40** plays the module settings exactly as set. This is the "room" a preset defines.
 - **40–100** scales the space up: room size, decay (about 3.75× at 100), pre-delay, reverb mix, diffusion, modulation,
   a touch of shimmer, high-band width, decorrelation, psycho-bass and loudness contour, so the low end grows with
   the room.
 
-The word under the value (UNTOUCHED, ROOM, HALL, CATHEDRAL, COLOSSAL) tells you roughly where you are.
+The word under the number and along the ruler (UNTOUCHED, ROOM, HALL, CATHEDRAL, COLOSSAL) tells you roughly where you
+are. Under it, three **live values** show what the macros are doing to the space right now: decay, pre-delay and
+stereo width.
 
-| Macro | What it pushes |
-|---|---|
-| **Width** | stereo width, decorrelation, mono-safe Haas, high-band width, doubler, reverb width |
-| **Depth** | distance (darker, further away direct sound), air absorption, pre-delay, reverb mix, early reflections |
-| **Weight** | psycho-bass harmonics, sub synth, sub sine, low shelf, loudness contour |
-| **Density** | OTT-style multiband compression, parallel compression, ensemble, unison, saturation |
-| **Air** | exciter, air shelf, shimmer, high-band width, longer high-frequency decay |
-| **Motion** | modulation depth, auto-pan, width breathing, reverb modulation |
-| **Mix** | dry/wet of the whole effect (phase-aligned, so partial settings never comb) |
+The picture is the sound. Each macro changes the monument in its own way:
 
-**FREEZE** holds the reverb tail forever (the input is muted into the tank, so it can be played over). **IMPACT**
-turns on the hit detector: sub drops, tail boost and contrast on transients (see IMPACT below). The pulse on the
-IMPACT chip flashes on every detected hit.
+| Macro | What you see | What it pushes |
+|---|---|---|
+| **Width** | the two slabs part and light comes through | stereo width, decorrelation, mono-safe Haas, high-band width, doubler, reverb width |
+| **Depth** | haze settles and the stone pales | distance (darker, further away direct sound), air absorption, pre-delay, reverb mix, early reflections |
+| **Weight** | the base broadens | psycho-bass harmonics, sub synth, sub sine, low shelf, loudness contour |
+| **Density** | the courses of stone pack closer | OTT-style multiband compression, parallel compression, ensemble, unison, saturation |
+| **Air** | the top lights up, a beam and motes rise | exciter, air shelf, shimmer, high-band width, longer high-frequency decay |
+| **Motion** | the mist starts to drift | modulation depth, auto-pan, width breathing, reverb modulation |
+| **Mix** | the monument fades to a dashed outline | dry/wet of the whole effect (phase-aligned, so partial settings never comb) |
 
-The **module chips** (WEIGHT … SAFETY) light up when a module is processing, either because you switched it on or
-because a macro engaged it. Click a chip to switch that module on or off (its settings are on the Advanced page).
+The light in the gap between the slabs burns with the signal. Bypass leaves only the outline and the word BYPASSED.
 
-**Meters**
+**FREEZE** (under the ground line, right of Mix) holds the reverb tail forever; the input is muted into the tank, so
+it can be played over. The whole scene turns ice-blue while it is held. **IMPACT** (stone 08 in the foundation) turns
+on the hit detector: sub drops, tail boost and contrast on transients (see IMPACT below). Every detected hit flashes
+its stone and sends a ring across the ground.
 
-- *Stereo Field*: a goniometer (vertical = mono, horizontal = side) and a correlation meter (+1 mono, 0 wide,
-  −1 out of phase). Colossus aims for 0.1–0.5 on big settings, which sounds wide and still survives mono.
-- *Spectrum*: output spectrum with a +4.5 dB/octave tilt, so a balanced mix reads roughly flat.
-- *Levels*: input and output peak/RMS with peak hold and clip lights, plus the current **AUTO-GAIN** correction and
-  **LIMITER** gain reduction.
+**Meters.** Everything else on the site is a meter of the output:
+
+- *Stereo field*: the rays of the sun behind the monument. A single ray straight up is mono, a full fan is wide, and
+  the L and R marks show where a hard-panned sound would point. The fan turns red when the output is out of phase.
+  **Correlation** is under the live values (+1 mono, 0 wide, below 0 out of phase; the thin tick is the lowest recent
+  value). Colossus aims for 0.1–0.5 on big settings, which sounds wide and still survives mono.
+- *Spectrum*: the mountain range along the ground, 20 Hz to 20 kHz, with a +4.5 dB/octave tilt so a balanced mix
+  reads roughly flat. The thin ridge behind it is the peak hold.
+- *Levels*: the **IN** and **OUT** columns. The bar is the peak, its bright core the RMS, the line the peak hold and
+  the box on top the clip light. On OUT, the red block hanging from the top is the **limiter** gain reduction (GR)
+  and AG is the current **auto-gain** correction. The number under each column is the input trim / output gain: drag
+  it.
+
+## The foundation: the signal chain
+
+The stones under the site are the modules in the order the signal passes through them: **01 WEIGHT → 02 THICKNESS →
+03 LOUDNESS → 04 WIDTH → 05 SPACE → 06 TIME → 07 MOTION → 08 IMPACT → 09 SAFETY**, then **MOD** (the modulators).
+
+- Click the **power mark** on a stone to switch that module on or off.
+- Click the rest of the stone to open the module's page. Click it again, the **MONUMENT** stone or the ✕ to go back.
+- A stone marked **MACRO** is switched off but kept processing by a macro that needs it (Density needs THICKNESS and
+  LOUDNESS, for example).
 
 ## Top bar
 
-- **Preset browser**: ◀ / ▶ step through presets, the name opens a menu by category (factory categories, then
-  *User*), *Init* resets every parameter, *Save As…* stores a user preset, *Reveal User Preset Folder* opens it in Finder.
-  An asterisk marks unsaved changes.
-- **SAVE**: type a name and press Enter (or OK). User presets are `.colossuspreset` files (plain XML) in
+- **Presets**: ◀ / ▶ step through presets. The name opens the **preset browser**: categories with their counts on the
+  left (All, the ten factory categories, then *User*), the presets as a grid. Click one to load it; the browser stays
+  open so you can audition. *INIT* resets every parameter, *SAVE AS* stores a user preset, *SHOW FOLDER* opens the
+  preset folder in Finder. **EDITED** next to the name marks unsaved changes.
+- **SAVE**: type a name and press Enter (or SAVE). User presets are `.colossuspreset` files (plain XML) in
   `~/Library/Audio/Presets/Benerator Audio/Colossus`, so they can be copied between machines.
 - **A / B / COPY**: two complete settings slots. *B* starts as a copy of *A*, *COPY* copies the active slot to the
   other.
-- **Undo / Redo**: every knob gesture, preset load, A/B switch and IR load is one undo step (200 steps).
-- **MAIN / ADVANCED**: switch pages.
+- **Undo / Redo**: every drag, typed value, switch, preset load, A/B switch and IR load is one undo step (200 steps).
 - **Power**: bypass (latency-compensated and click-free; the host's bypass uses the same path).
 
-The window can be resized by dragging its corner (60–200 %, fixed aspect ratio). The size is remembered with the
-session.
+## Module pages
 
-## Advanced page
+Every module has one page with all of its parameters. The header carries the module's number and name, a miniature
+of the stereo field and spectrum (the monument is out of sight here, its meters are not), the module's *Mix* and its
+power switch. The cards below are its sections.
 
-Ten tabs: **WIDTH · SPACE · WEIGHT · THICKNESS · LOUDNESS · TIME · MOTION · IMPACT · SAFETY · MOD**. Each tab has the
-module's power switch and *Mix* in its first card, and an LED that shows whether the module is processing. Double-click
-any knob to reset it. Hover for its full name.
+- A **bar** is a value: drag it, double-click it to reset, double-click the number to type. The bright tick is where
+  the macros and the modulation are driving it right now.
+- A **switch** is clicked. A **choice** shows all of its options side by side when they fit (click one), otherwise a
+  menu.
+- The **MOD** page has the two LFOs, the envelope follower and the eight-slot modulation matrix.
 
 ### WIDTH: left/right
 
@@ -124,7 +168,7 @@ Saturation (tape, tube or hard curve per band), Exciter + Air shelf, and a Disto
 ### LOUDNESS: power
 
 OTT-style three-band upward + downward compression (*Depth* is the main control), parallel "New York" compression,
-a transient shaper (attack and sustain, ±100 %) and **Smile** (one-knob loudness EQ). The bands are phase-matched to
+a transient shaper (attack and sustain, ±100 %) and **Smile** (a one-control loudness EQ). The bands are phase-matched to
 the dry path, so partial mixes do not comb.
 
 ### TIME: vastness
@@ -195,7 +239,7 @@ amount. Modulation is applied on top of macros and is smoothed, so it never clic
 | Trailer | Braam Colossus · Epic Rise · War Drums of Ur · Fallen Empire · Dread Pulse |
 | Utility | Subtle Widen · Mono-Safe Widen · Sub Anchor · Room Glue · Loudness Polish |
 
-Presets set SIZE and the macros as well as the Advanced page, so after loading one, SIZE still scales it from dry
+Presets set SIZE and the macros as well as the module pages, so after loading one, SIZE still scales it from dry
 to colossal.
 
 ## Tips
@@ -226,7 +270,7 @@ to colossal.
 
 Every parameter, as the host sees it (ID · name · range · default). Choice parameters list their options.
 
-### Global (SAFETY tab → Input / Output; Bypass is the power button in the top bar)
+### Global (Input and Output are the numbers under the IN / OUT columns; Bypass is the power button in the top bar; all four are also on the SAFETY page)
 
 | ID | Name | Range | Default |
 |---|---|---|---|
@@ -235,7 +279,7 @@ Every parameter, as the host sees it (ID · name · range · default). Choice pa
 | `bypass` | Bypass | off / on | off |
 | `os_mode` | Oversampling | 2x · 4x | 2x |
 
-### Main page
+### The monument: SIZE, the macros and Mix
 
 | ID | Name | Range | Default |
 |---|---|---|---|

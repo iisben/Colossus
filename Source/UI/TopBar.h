@@ -6,33 +6,36 @@ class ColossusAudioProcessor;
 
 namespace colossus::ui
 {
-// Logo, preset browser (categories), save, A/B compare, undo / redo,
-// MAIN / ADVANCED page switch, bypass.
+// The lintel: the COLOSSUS 01 mark, the preset (step, browse, save), A / B
+// compare, undo / redo and the power switch.
 class TopBar final : public juce::Component
 {
 public:
     explicit TopBar (ColossusAudioProcessor&);
     ~TopBar() override;
+
     void tick();
     void paint (juce::Graphics&) override;
     void resized() override;
-    void setPage (int page);
 
-    std::function<void (int)> onPage;
+    void beginSave();                  // opens the inline name field (also used by the browser's SAVE AS)
+    void setBrowserOpen (bool);
+
+    std::function<void()> onBrowse;    // the preset name was clicked
+    std::function<void()> onSaved;     // a user preset was written
 
 private:
-    void showPresetMenu();
-    void openSave();
-    void closeSave (bool commit);
+    class PresetButton;
+
+    void endSave (bool commit);
 
     ColossusAudioProcessor& proc;
-    IconButton prev { IconButton::Icon::Prev }, next { IconButton::Icon::Next }, undo { IconButton::Icon::Undo },
-        redo { IconButton::Icon::Redo }, bypass { IconButton::Icon::Power };
-    juce::TextButton preset, save { "SAVE" }, slotA { "A" }, slotB { "B" }, copy { "COPY" }, pageMain { "MAIN" }, pageAdv { "ADVANCED" };
+    std::unique_ptr<PresetButton> preset;
+    GlyphButton prev { Glyph::prev }, next { Glyph::next }, undo { Glyph::undo }, redo { Glyph::redo };
+    juce::TextButton save { "SAVE" }, slotA { "A" }, slotB { "B" }, copy { "COPY" }, saveOk { "SAVE" }, saveCancel { "CANCEL" };
     juce::TextEditor saveName;
-    juce::TextButton saveOk { "OK" }, saveCancel { "CANCEL" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
+    PowerButton power;
     bool saving = false;
-    juce::String shownName;
+    juce::String shownName, shownCategory;
 };
 } // namespace colossus::ui
