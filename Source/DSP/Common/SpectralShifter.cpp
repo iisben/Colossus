@@ -59,7 +59,7 @@ void SpectralShifter::prepareBand (Band& b, int order, float loHz, float hiHz)
 {
     b.order = order;
     b.n = 1 << order;
-    b.fft = std::make_unique<juce::dsp::FFT> (order);
+    b.fft = fftPool->get (order);
     const int bins = b.n / 2 + 1;
 
     // Analysis: a slow sin^2 rise over the past, a short cosine fall.  The

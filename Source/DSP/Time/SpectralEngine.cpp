@@ -47,9 +47,8 @@ void SpectralEngine::prepare (double sampleRate, int maxOrd, float stagger)
     fs = sampleRate;
     staggerFrac = clamp01 (stagger);
     maxOrder = std::clamp (maxOrd, kMinOrder, kMaxOrder);
-    ffts.clear();
     for (int o = 0; o <= maxOrder; ++o)
-        ffts.push_back (o >= kMinOrder ? std::make_unique<juce::dsp::FFT> (o) : nullptr);
+        ffts[(size_t) o] = o >= kMinOrder ? fftPool->get (o) : nullptr;
     const int maxN = 1 << maxOrder;
     for (auto* v : { &ringL, &ringR, &olaL, &olaR })
         v->assign ((size_t) (2 * maxN), 0.0f);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSPCommon.h"
+#include "SharedFft.h"
 #include <memory>
 #include <juce_dsp/juce_dsp.h>
 
@@ -40,12 +41,13 @@ public:
     void process (float x, std::array<float, kLayers>& out) noexcept;
 
 private:
+    SharedFftPtr fftPool;
     static constexpr int kHop = 256, kSynth = 1536, kStep = 32;
 
     struct Band
     {
         int order = 0, n = 0, kLo = 0, kHi = 0;   // bins kLo..kHi-1 carry the band
-        std::unique_ptr<juce::dsp::FFT> fft;
+        const juce::dsp::FFT* fft = nullptr;
         std::vector<float> window, synth, weight;       // analysis, synthesis (last kSynth samples), band edges
         std::vector<float> spec, mag, now, last;        // spectrum, magnitudes, the bins of this and the last frame
         std::vector<int> mark, peak, edge;              // peak bins; region j = edge[j] .. edge[j + 1]

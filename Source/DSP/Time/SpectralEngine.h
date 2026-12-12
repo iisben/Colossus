@@ -3,6 +3,7 @@
 #include <memory>
 #include <juce_dsp/juce_dsp.h>
 #include "../Common/DSPCommon.h"
+#include "../Common/SharedFft.h"
 #include "AttackDetector.h"
 
 namespace colossus
@@ -64,7 +65,8 @@ private:
     int wShift = 0;   // the Hann table is built once for 2^maxOrder; order o reads every 2^(maxOrder-o)th point
     int stepGap = 256, stepOffset = 0;
     float staggerFrac = 0.0f;
-    std::vector<std::unique_ptr<juce::dsp::FFT>> ffts;
+    SharedFftPtr fftPool;
+    std::array<const juce::dsp::FFT*, kMaxOrder + 1> ffts {};
     std::vector<float> ringL, ringR, window, bandW, olaL, olaR;
     std::vector<Cplx> timeBuf, freqBuf;
     // Per bin.  Powers: running average, before the last attack, held, frozen,

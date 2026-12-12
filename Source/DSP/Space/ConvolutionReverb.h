@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 #include <juce_dsp/juce_dsp.h>
+#include "../Common/SharedFft.h"
 
 namespace colossus
 {
@@ -91,7 +92,8 @@ private:
 
     double fs = 48000.0;
     int B = 512, N = 1024, bins = 513, Pmax = 1;
-    std::unique_ptr<juce::dsp::FFT> fft;
+    SharedFftPtr fftPool;
+    const juce::dsp::FFT* fft = nullptr;
     std::vector<float> fdlRe[2], fdlIm[2];   // Pmax slots x bins (input spectra)
     int newest = 0;                          // FDL slot of the newest input block
     int stored = 0;                          // blocks stored since reset(): only these slots are read
@@ -102,7 +104,7 @@ private:
     // Long blocks.
     static constexpr int kLong = 8;
     int longB = 4096, longBins = 4097, longPmax = 1, longNewest = 0, longStored = 0, longFill = 0;
-    std::unique_ptr<juce::dsp::FFT> longFft;
+    const juce::dsp::FFT* longFft = nullptr;
     std::vector<float> longFdlRe[2], longFdlIm[2], longIn[2], longPrev[2];
     int64_t sinceReset = 0, quiet = 0;   // samples; quiet: without input so far
 

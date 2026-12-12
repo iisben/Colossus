@@ -110,9 +110,11 @@ std::unique_ptr<ConvolutionReverb::Kernel> ConvolutionReverb::buildKernel (const
     k->P = std::max (0, (std::min (len, longFrom) - 1) / B);
     k->longP = std::max (0, (len - longFrom + longB - 1) / longB);
     k->seconds = (float) len / (float) rate;
-    juce::dsp::FFT fft (juce::roundToInt (std::log2 ((double) N))), longFft (juce::roundToInt (std::log2 ((double) (2 * longB))));
+    const SharedFftPtr pool;
+    const auto& fft = *pool->get (juce::roundToInt (std::log2 ((double) N)));
+    const auto& longFft = *pool->get (juce::roundToInt (std::log2 ((double) (2 * longB))));
     std::vector<float> w ((size_t) (4 * longB));
-    auto spectra = [&] (const std::vector<float>& y, juce::dsp::FFT& f, int size, int from, int count, std::vector<float>& re, std::vector<float>& im) {
+    auto spectra = [&] (const std::vector<float>& y, const juce::dsp::FFT& f, int size, int from, int count, std::vector<float>& re, std::vector<float>& im) {
         const auto nb = (size_t) size + 1;
         re.assign ((size_t) count * nb, 0.0f);
         im.assign ((size_t) count * nb, 0.0f);
@@ -158,11 +160,11 @@ void ConvolutionReverb::prepare (double rate)
     N = 2 * B;
     bins = B + 1;
     Pmax = 2 * kLong + 1;
-    fft = std::make_unique<juce::dsp::FFT> (juce::roundToInt (std::log2 ((double) N)));
+    fft = fftPool->get (juce::roundToInt (std::log2 ((double) N)));
     longB = kLong * B;
     longBins = longB + 1;
     longPmax = (int) std::ceil (kMaxSeconds * fs / longB) + 1;
-    longFft = std::make_unique<juce::dsp::FFT> (juce::roundToInt (std::log2 (2.0 * longB)));
+    longFft = fftPool->get (juce::roundToInt (std::log2 (2.0 * longB)));
     for (int c = 0; c < 2; ++c)
     {
         fdlRe[c].assign ((size_t) (Pmax * bins), 0.0f);
