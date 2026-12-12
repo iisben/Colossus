@@ -11,7 +11,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 | 3 | Convolution | engine and generated spaces done; recorded spaces wait for your choice (list below) |
 | 4 | Limiter | done |
 | 5 | Saturation, distortion | done |
-| 6 | Bass enhancement | open |
+| 6 | Bass enhancement | done |
 | 7 | Multiband compression | open |
 | 8 | Stretch, freeze, grains | open |
 | 9 | Presets, full checks, files to listen to | open |
@@ -153,3 +153,22 @@ Folded (aliased) sound below 18 kHz, 7 kHz tone, against the tone:
 | Exciter (5 kHz) | -57 dB | -89 dB | |
 
 Tape gave up some of its margin for the memory, which is what makes it sound like tape. CPU: saturation 0.3 % of one core.
+
+## 6. Bass enhancement
+
+The harmonics, the octave below and the sub sine used to work on the bass as a whole. Two notes at once then also give
+sums and differences that belong to neither, and the sub sine jumped to wrong notes. Now the bass is taken apart into up
+to eight partials (`Source/DSP/Weight/BassVoices.h`), each with its own generator. Until a new note has settled (about
+100 ms) the old method carries its attack, so nothing starts later than before.
+
+Wanted sound against everything else (dB, higher is cleaner; notes with five harmonics):
+
+| | Harmonics before | after | Octave below before | after | Sub sine before | after |
+|---|---|---|---|---|---|---|
+| One note, 41 Hz | 19 | 28 | 27 | 41 | right note | right note |
+| Fifth, 55 and 82 Hz | 0 | 25 | 9 | 42 | wrong note | right note |
+| Minor third, 65 and 78 Hz | -4 | 22 | 1 | 29 | wrong note | right note |
+| Triad from 65 Hz | -1 | 34 | 4 | 48 | wrong note | right note |
+| Triad under drums | | | | | wrong note | right note |
+
+A kick that sweeps through the bass note still moves the sub a little while it sounds. CPU: 0.3 % of one core (it was 0.1 %).

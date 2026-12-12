@@ -448,3 +448,86 @@ TEST_CASE ("Saturation: each model has its own harmonics", "[quality][saturation
     CHECK (ironLow[3] - ironLow[1] > ironHigh[3] - ironHigh[1] + 6.0);   // the core saturates on lows
     CHECK (ironLow[3] - ironLow[1] > tapeLow[3] - tapeLow[1] + 2.0);
 }
+
+namespace
+{
+// Notes with five harmonics, each a phasor of its own.
+Stereo bassNotes (std::initializer_list<double> notes, double seconds, int partials)
+{
+    auto b = makeBuffer (seconds, kFs);
+    const float level[5] { 0.15f, 0.075f, 0.05f, 0.03f, 0.018f };
+    for (double f : notes)
+        for (int k = 1; k <= partials; ++k)
+            for (int i = 0; i < b.getNumSamples(); ++i)
+            {
+                const float v = level[k - 1] * std::min (1.0f, (float) i / 200.0f) * (float) std::sin (2.0 * juce::MathConstants<double>::pi * f * k * i / kFs + 0.4 * k);
+                b.addSample (0, i, v);
+                b.addSample (1, i, v);
+            }
+    return b;
+}
+
+// Energy within 3 Hz of the wanted frequencies against all the rest in a range (dB).
+double wantedDb (const Stereo& b, const std::vector<double>& wanted, double from, double to)
+{
+    const int order = 17, size = 1 << order, start = sec (1.5, kFs);
+    REQUIRE (b.getNumSamples() >= start + size);
+    std::vector<float> w ((size_t) (2 * size), 0.0f);
+    for (int i = 0; i < size; ++i)
+    {
+        const double p = 2.0 * juce::MathConstants<double>::pi * i / size;
+        w[(size_t) i] = b.getSample (0, start + i) * (float) (0.35875 - 0.48829 * std::cos (p) + 0.14128 * std::cos (2.0 * p) - 0.01168 * std::cos (3.0 * p));
+    }
+    juce::dsp::FFT fft (order);
+    fft.performFrequencyOnlyForwardTransform (w.data());
+    double in = 0.0, out = 0.0;
+    for (int k = (int) (from * size / kFs); k < (int) (to * size / kFs); ++k)
+    {
+        const double f = k * kFs / size;
+        const bool near = std::any_of (wanted.begin(), wanted.end(), [f] (double q) { return std::abs (f - q) < 3.0; });
+        (near ? in : out) += (double) w[(size_t) k] * w[(size_t) k];
+    }
+    return 10.0 * std::log10 (in / std::max (1.0e-20, out));
+}
+} // namespace
+
+TEST_CASE ("Bass enhancement: chords get their own harmonics and octaves", "[quality][bass]")
+{
+    const ParamMap base = with (kPlain, { { "m_size", 40.0f }, { "w_on", 1.0f }, { "w_mix", 100.0f }, { "w_pb_amt", 0.0f }, { "w_pb_freq", 150.0f }, { "w_sub_range", 150.0f } });
+    for (const std::vector<double>& notes : { std::vector<double> { 41.2 }, { 55.0, 82.4 }, { 65.4, 77.8 }, { 65.4, 98.0, 130.8 }, { 49.0, 82.4 } })
+        for (int partials : { 1, 5 })
+        {
+            Stereo in = makeBuffer (4.5, kFs);
+            std::vector<double> harmonics, octaves;
+            for (double f : notes)
+            {
+                const auto one = bassNotes ({ f }, 4.5, partials);
+                in = mixSum (in, one);
+                for (int k = 1; k <= partials; ++k)
+                {
+                    octaves.push_back (0.5 * k * f);
+                    for (int h = 1; h <= 6; ++h)
+                        harmonics.push_back (h * k * f);
+                }
+            }
+            INFO (notes.size() << " note(s) from " << notes[0] << " Hz, " << partials << " partial(s)");
+            const double h = wantedDb (added (base, { { "w_pb_amt", 100.0f } }, in), harmonics, 100.0, 1000.0);
+            const double o = wantedDb (added (base, { { "w_sub_amt", 100.0f } }, in), octaves, 15.0, 150.0);
+            const double s = wantedDb (added (base, { { "w_sine_amt", 100.0f }, { "w_sine_oct", 1.0f } }, in), { 0.5 * notes[0] }, 10.0, 200.0);
+            INFO ("harmonics " << h << " dB, octave below " << o << " dB, sine " << s << " dB");
+            CHECK (h > (partials == 1 ? 40.0 : 15.0));
+            CHECK (o > (partials == 1 ? 40.0 : 20.0));
+            CHECK (s > 20.0);
+        }
+}
+
+TEST_CASE ("Bass enhancement: the sub sine stays with the bass note under drums", "[quality][bass]")
+{
+    const ParamMap base = with (kPlain, { { "m_size", 40.0f }, { "w_on", 1.0f }, { "w_mix", 100.0f }, { "w_pb_amt", 0.0f }, { "w_sub_range", 120.0f } });
+    auto drums = drumLoop (kFs, 4.5);
+    drums.applyGain (0.25f / peak (drums));
+    const auto in = mixSum (bassNotes ({ 65.4, 98.0, 130.8 }, 4.5, 5), drums);
+    const double s = wantedDb (added (base, { { "w_sine_amt", 100.0f }, { "w_sine_oct", 1.0f } }, in), { 32.7 }, 10.0, 200.0);
+    INFO ("sine " << s << " dB");
+    CHECK (s > 5.0);   // the kick sweeps through the note itself
+}
