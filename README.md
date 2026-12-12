@@ -20,8 +20,8 @@ each opens a page with every one of its parameters. 1440 × 900 by default, vect
 | Formats | VST3, AU, Standalone (macOS universal: arm64 + x86_64, macOS 11+) |
 | Channels | stereo in/out, mono in → stereo out |
 | Sample rates | 44.1 – 192 kHz, any buffer size (including 1-sample and odd sizes) |
-| Latency | fixed and reported to the host: 192 samples (4.0 ms) at 48 kHz, ≤ 4.2 ms at every rate (oversampling + limiter look-ahead) |
-| CPU | default preset ≈ 1.6 % of one Apple M4 Pro core at 48 kHz / 128; worst factory preset ≈ 5.2 % |
+| Latency | fixed and reported to the host: 432 samples (9.0 ms) at 48 kHz, ≤ 9.2 ms at every rate (linear-phase bands, oversampling, limiter look-ahead) |
+| CPU | default preset ≈ 2.0 % of one Apple M4 Pro core at 48 kHz / 128; worst factory preset ≈ 8.5 % |
 | Presets | 98 factory presets in 10 categories, user presets, A/B, undo/redo |
 | Window | 1440 × 900 (opens smaller on small screens), resizable 70–200 %, aspect-locked |
 | Identity | manufacturer `Bnra`, plug-in `Clss`, bundle id `com.beneratoraudio.colossus` |
@@ -58,7 +58,7 @@ so hosts pick up the new build. Only Colossus' own bundles are replaced. User pr
 scripts/test.sh
 ```
 
-Runs the offline-render test suite (Catch2, over 100 test cases): DSP correctness for every module, block-size
+Runs the offline-render test suite (Catch2, over 140 test cases): DSP correctness for every module, block-size
 invariance, latency, state round-trip, macro targets, the safety battery over every factory preset, realtime
 allocation checks, and the UI: a snapshot of every view (`build/ui-snapshots/`), a control for every parameter,
 synthetic pointer drags / clicks with their undo steps, and the paint cost of a frame. Prints one line per failure;
@@ -88,13 +88,15 @@ Source/
   DSP/Engine.*           the signal chain, control ticks, metering
   DSP/<Pillar>/          Weight, Thickness, Loudness, Width, Space, Time, Motion, Impact, Safety
   DSP/Macro/             macro layer (SIZE, Width, Depth, Weight, Density, Air, Motion; Mix is the engine's dry/wet)
-  DSP/Common, Analysis/  shared DSP (oversampling, pitch shifter, transient/tonal splitter)
+  DSP/Common, Analysis/  shared DSP (oversampling, polyphonic pitch shifter, FFT tables, transient/tonal splitter)
   Presets/               factory presets, preset manager (user files, A/B), undo history
   UI/                    theme, controls (pillars, bars), telemetry models, the monument, level columns,
                          foundation (signal chain), module pages, preset browser, top bar
 Tests/                   offline-render tests (Catch2) and the CPU benchmark
 tools/IRGen/             build-time impulse response generator
+tools/Render/            renders audio files with any settings (target ColossusRender)
 scripts/                 build, test, install, validate, bench
+docs/QUALITY.md          sound quality of each effect: what was measured, before and after, and what is open
 docs/ARCHITECTURE.md     how the code fits together: signal chain, threads, parameters, state, NaN handling, tests
 ```
 

@@ -218,7 +218,7 @@ PASSES on VST3 and AU (and on the x86_64 slice under Rosetta); `auval -v aufx Cl
 **Known limitations.**
 - Macro curves and presets were tuned against objective measurements (RT60, correlation, mono loss, loudness,
   peaks), not by ear; a listening pass may refine the voicing.
-- Harmonizer layers have no formant preservation.
+- Harmonizer layers have no formant preservation (added later, see "Sound quality" below).
 - Factory presets live in Colossus' own browser; hosts see one program (pluginval notes "current program -1" on AU).
 - Ad-hoc signed, not notarized: on another Mac, Gatekeeper must be told to allow it.
 - The UI was verified with offscreen snapshots, synthetic pointer tests and pluginval's editor tests, not hands-on in
@@ -249,6 +249,18 @@ untouched; the only non-UI change is `formatValue` printing whole numbers for ze
   `auval -v aufx Clss Bnra` passes.
 - Not done: no hands-on session in a DAW.
 
+## Sound quality (12 December 2026, branch `quality-strong`)
+
+Every effect was rebuilt or reworked to stand next to good commercial plug-ins: harmonizer and shimmer, hall and plate,
+convolution and its five spaces, limiter, saturation/exciter/distortion, bass, multiband and parallel compression, blur,
+freeze and grains. The factory presets were adjusted to match. New controls: *Keep Formants* and the *Iron* curve.
+
+- Measurements, before and after: [docs/QUALITY.md](docs/QUALITY.md). Decisions: DECISIONS.md, "Sound quality".
+- Verified: 145 test cases pass; pluginval strictness 10 and a full Plug-in Bench run pass on the VST3 in the build
+  folder. Default preset 2.0 % of one core, worst preset 8.5 %, latency 9.0 ms at 48 kHz.
+- Open: a listening pass (nobody has heard it yet), recorded spaces for the convolution (needs a choice of sources), the
+  Audio Unit checks (need an installed build). Nothing was installed or pushed.
+
 ## Milestones
 
 - [x] M1 Project skeleton (CMake, JUCE 8.0.15, Catch2, scripts, git)
@@ -269,3 +281,4 @@ untouched; the only non-UI change is `formatValue` printing whole numbers for ze
 - [x] M16 Full test pass, pluginval, auval, CPU
 - [x] M17 Docs + install script
 - [x] UI redesign (Colossus 01 by iisben)
+- [x] Sound quality: all effects reworked (listening pass open)

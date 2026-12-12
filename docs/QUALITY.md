@@ -14,7 +14,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 | 6 | Bass enhancement | done |
 | 7 | Multiband compression | done |
 | 8 | Stretch, freeze, grains | done |
-| 9 | Presets, full checks, files to listen to | open |
+| 9 | Presets, full checks, files to listen to | done; your ears have the final say |
 
 Tools: `ColossusRender` (target in CMake) renders files with any settings; `Tests/QualityTests.cpp` holds the floors that
 must not be lost (`scripts/test.sh "[quality]"`).
@@ -234,3 +234,28 @@ read through a filter that follows their pitch, start exactly on attacks, and li
 
 Drums through the blur come out 2 to 3 dB louder than before, because their hits are no longer averaged away.
 CPU: blur 0.3 % of one core (0.25 % before), default grains 0.4 % (0.3 %), the densest cloud two octaves up 4.7 % (0.7 %).
+
+## 9. Presets and full checks
+
+All 98 factory presets were rendered with the old and the new version on four kinds of material. Presets were changed
+where the new effects moved them: mostly shimmer (shorter decays, as the tail no longer loses energy), the tone of three
+presets and the space of two, now the Tunnel instead of the Silo (Catacomb Room, Forged in Steel).
+
+| New against old, all presets and materials | |
+|---|---|
+| Loudness | -0.04 dB on average, spread 0.17 dB |
+| Tone, per band | within 0.15 dB on average |
+| Length of the tail | 0.3 dB more on average |
+
+| Check, 12 December 2026 | Result |
+|---|---|
+| Test suite | 145 cases, all pass |
+| pluginval, strictness 10, VST3 in the build folder | pass |
+| Plug-in Bench, full run, same file | no failures; one warning, mono output is not offered (by design) |
+| Audio Unit | not validated: macOS only tests installed ones |
+| CPU, one core of an M4 Pro, 48 kHz / 128 | default preset 2.0 % (was 1.7 %), worst preset 8.5 % (was 5.2 %), everything at maximum 14 % (was 8.3 %) |
+| Latency at 48 kHz | 9.0 ms (was 4.0 ms) |
+| Memory per instance | 93 MB, and it no longer grows when a host prepares the plug-in again |
+
+Nobody has listened to any of this yet. `Listening/` in the project folder (not in git) has 25 before-and-after pairs at
+equal loudness: `Listen.html` plays them with instant switching and a blind mode, `WAV/` holds the same files.

@@ -159,3 +159,20 @@
 - The impulse that prepareToPlay builds is installed only if no newer one was requested meanwhile, as with the other two ways of loading. It now replaces a waiting kernel, which may be the newer one when the host restores the state on another thread.
 - The plate's damping filter never closes below 1 Hz. At very short decays its pole came out as exactly 1 in single precision, and the closed filter held its last value until the settings changed back. No factory preset gets there; where the limit applies, the difference stays 40 dB below the reverb.
 - The CPU benchmark warms up for 12.5 s: until its 12 s input history is full, the convolution sums fewer partitions, and a short warm-up would understate the load of a long session.
+
+## Sound quality (branch `quality-strong`, December 2026)
+
+Measurements, before and after, are in [docs/QUALITY.md](docs/QUALITY.md). The decisions behind them:
+
+- Old sessions and presets may sound different. Parameter IDs, ranges and saved values keep their meaning; the sound behind them does not have to be identical.
+- The latency grew from 4 to 9 ms at 48 kHz: 2.5 ms for linear-phase saturation bands, 2.5 ms for a look-ahead long enough to hold the gain still within a cycle of a low note. It stays fixed and below 10 ms.
+- "Iron" was added at the end of the three saturation curve lists. Saved sessions store the index and are not affected; host automation stores a 0-1 position, so automation of these three choices lands on a different curve.
+- One spectral pitch shifter serves the harmonizer and the shimmer. Doubler and unison keep the delay-line method: for a few cents it has less delay and sounds the same.
+- Hall and plate are one engine. The two had grown apart (decay times, freeze, shimmer), and the plate needed the same scattering matrix to lose its ringing.
+- Shimmer turns part of the loop into its shifted copy at equal energy. The tail is therefore as long as Decay says; presets that relied on the old, shorter tails got shorter decays.
+- Bass: partials are tracked one by one and the old whole-band method carries only the attack. A pure tracker would start late; the old method alone makes products between the notes.
+- Compression: the level is averaged over windows that cancel the ripple of a low note. Plain longer attack times would also have lowered the distortion, but let the hits through.
+- Blur: only partials that are clearly tonal keep their phase; the side-to-side angle of these is limited to a quarter turn, so that a mono sum never cancels them.
+- The five built-in spaces stay computed models. Nothing recorded was downloaded; the candidates and their licences are listed in QUALITY.md.
+- High Decay makes up for only half the energy that the highs lose. Full compensation made a darker setting start brighter.
+- FFT tables are shared by all modules and instances. Making them anew in every `prepare()` cost 2.5 MB that macOS did not take back each time.

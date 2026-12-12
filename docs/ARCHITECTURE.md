@@ -54,7 +54,7 @@ fade-in after a recovery (section 5) ──────────────�
 ```
 
 - **SAFETY is split in two.** The wet part (DC blocker, Bass Mono, Mono Safe, Tilt, Auto Gain, Loudness Comp) follows
-  the `sf_on` switch. The output part (soft clip, 1.5 ms look-ahead limiter, clamp to the ceiling) runs on the dry/wet
+  the `sf_on` switch. The output part (soft clip, true-peak limiter with 4 ms look-ahead, clamp to the ceiling) runs on the dry/wet
   mix and cannot be switched off; only the soft clip has a switch, `sf_clip`.
 - **Bypass comes after all of it.** A bypassed instance passes the host's input, delayed by the reported latency, while
   the chain keeps running underneath. The host's bypass (`processBlockBypassed`) and the `bypass` parameter share this
@@ -140,29 +140,44 @@ drop ramps out within one tick.
 
 ### Latency and dry/wet
 
-Only two stages report latency: the nonlinear part of THICKNESS (oversampling) and SAFETY's output part (oversampling
-plus look-ahead). Both delays are there whatever is switched on, and `OversampledStage` pads the lower factors to the
+Only two stages report latency: the nonlinear part of THICKNESS (linear-phase saturation bands and oversampling) and
+SAFETY's output part (oversampling plus look-ahead). Both delays are there whatever is switched on, and `OversampledStage` pads the lower factors to the
 latency of the highest one. The total therefore depends on the sample rate alone. `prepareToPlay` reports it.
 
 | Sample rate | 44.1 kHz | 48 kHz | 88.2 kHz | 96 kHz | 176.4 kHz | 192 kHz |
 |---|---|---|---|---|---|---|
-| Latency, samples | 186 | 192 | 230 | 242 | 265 | 288 |
-| Latency, ms | 4.22 | 4.00 | 2.61 | 2.52 | 1.50 | 1.50 |
+| Latency, samples | 406 | 432 | 671 | 722 | 1147 | 1248 |
+| Latency, ms | 9.21 | 9.00 | 7.61 | 7.52 | 6.50 | 6.50 |
 | Highest oversampling | 4× | 4× | 2× | 2× | off | off |
 
 - The dry signal is tapped after the Input trim and delayed by the THICKNESS latency, so at the mix point it lines up
-  with the wet signal and partial Mix settings do not comb. Both then pass through the limiter together.
+  with the wet signal and partial Mix settings do not comb. While LOUDNESS splits the wet signal into bands, the dry
+  signal goes through the same all-pass phase (`LoudnessModule::alignDry()`). Both then pass through the limiter together.
 - The `os_mode` parameter sets the factor of SAFETY's output part only. THICKNESS always uses the highest factor for
   the rate, and an offline render uses the highest for both.
-- The reverb, delay, TIME textures and rotary Doppler are wet effects. Their delay is not reported. The convolution's
-  block delay (about 11 ms) is taken out of SPACE's pre-delay; with a shorter pre-delay the convolution arrives late by
-  the difference.
+- The reverb, delay, TIME textures and rotary Doppler are wet effects. Their delay is not reported. The convolution has none of
+  its own: the first block of an impulse runs in direct form. The harmonizer layers of THICKNESS come 37 ms after the
+  direct sound.
 
 ### Tail
 
 `getTailLengthSeconds()` returns `min (120, 2 × (SPACE tail + TIME tail) + 1)` seconds, updated in `prepareToPlay` and at
 every tick. SPACE's tail is the longest of its reverb, convolution and delay. Either module counts 120 s while it runs
 with its freeze on.
+
+### Who does what inside the modules
+
+| Module | Building blocks in `Source/DSP/` |
+|---|---|
+| WEIGHT | `Weight/BassVoices` (up to eight bass partials, each with its own generator; the old whole-band method carries the attack until a voice has settled) |
+| THICKNESS | `Common/PitchShifter.h` (doubler, unison), `Common/SpectralShifter` (harmonizer), `Thickness/ThicknessNL` (saturation models, exciter, distortion) |
+| LOUDNESS | `Loudness/LevelDetector.h` (one per band and side-chain) |
+| SPACE | `Space/EarlyReflections.h`, `Space/LateReverb` (one engine with two voices, hall and plate; shimmer uses `SpectralShifter`), `Space/StereoDelay`, `Space/ConvolutionReverb` |
+| TIME | `Time/SpectralEngine` (blur, freeze), `Time/GranularCloud`, `Time/ResonatorBank`; the first two share `Time/AttackDetector.h` |
+| SAFETY | `Common/OversampledStage.h` (soft clip), `Safety/TruePeakLimiter` |
+
+Each header starts with a description of the method. FFT tables are large and never change, so all modules and all
+instances share one set (`Common/SharedFft.h`). It allocates when a size is first asked for, in `prepare()` only.
 
 ## 2. Threads
 
@@ -424,6 +439,7 @@ during the build, and they are embedded as binary data.
 | `ConvolutionTests`, `MacroTests` | kernels, swaps and factory impulses; macro targets and SIZE 0 |
 | `PresetTests` | the safety battery: every factory preset, and the default at five SIZE settings, on five signals |
 | `RealtimeTests` | no allocation on the audio thread from the first block on, for every factory preset and with every module on; mono compatibility |
+| `QualityTests` | floors for the sound of each effect, tagged `[quality]`: distortion, flutter, decay times, true peak and so on. The measurements behind them are in [QUALITY](QUALITY.md) |
 | `AuditTests` | regressions from the audit: bad input, recovery from a NaN, session parameters, state recall, synced LFOs, click-free switches, modules and filters restarting empty, starts that depend on the settings alone |
 | `UITests` | PNGs of every view in `build/ui-snapshots/`, a control for every parameter, simulated mouse input, undo steps |
 
