@@ -49,7 +49,6 @@ TEST_CASE ("Partitioned convolution equals direct convolution, any call size", "
     ConvolutionReverb c;
     c.prepare (fs);
     c.installNow (ConvolutionReverb::buildKernel (ir, fs, fs));
-    const int B = c.getLatency();
     auto ref = runConv (c, in, 32);
     // Direct form for a window of outputs.
     double err = 0.0, sig = 0.0;
@@ -57,7 +56,7 @@ TEST_CASE ("Partitioned convolution equals direct convolution, any call size", "
         for (int n = sec (0.45, fs); n < sec (0.5, fs); ++n)
         {
             double y = 0.0;
-            const int t = n - B;
+            const int t = n;
             for (int m = 0; m < ir.getNumSamples() && m <= t; ++m)
                 y += (double) ir.getSample (ch, m) * in.getSample (ch, t - m);
             y *= g;
@@ -139,7 +138,7 @@ TEST_CASE ("A new kernel counts from the first sample of a start", "[conv]")
             c.collectGarbage();
             c.installNow (ConvolutionReverb::buildKernel (older, fs, fs));
             c.submit (ConvolutionReverb::buildKernel (behind ? older : newer, fs, fs));
-            runConv (c, pinkNoise (fs, blocks * c.getLatency() / fs, 0.2f, 10), 32);
+            runConv (c, pinkNoise (fs, blocks * c.getBlockSize() / fs, 0.2f, 10), 32);
             if (behind)
                 c.submit (ConvolutionReverb::buildKernel (newer, fs, fs));
             c.reset();
@@ -160,7 +159,7 @@ TEST_CASE ("Factory impulse responses are embedded and decode", "[conv]")
         INFO (colossus::IRLibrary::factoryName (i));
         REQUIRE (colossus::IRLibrary::loadFactory (i, ir, rate));
         CHECK (rate == 48000.0);
-        CHECK (ir.getNumChannels() == 2);
+        CHECK (ir.getNumChannels() == 4);
         CHECK (ir.getNumSamples() > sec (4.0, rate));
     }
 }
@@ -169,7 +168,7 @@ TEST_CASE ("SPACE convolution: each factory space rings, decays and keeps latenc
 {
     const double fs = 48000.0;
     auto in = impulse (fs, 8.0, 0.5f, 0.1);
-    const double expectRt[5] = { 4.4, 4.8, 3.8, 3.3, 7.9 };   // broadband EDC of the generated IRs
+    const double expectRt[5] = { 5.1, 6.7, 3.3, 3.1, 8.1 };   // broadband EDC of the generated IRs
     int lat0 = -1;
     for (int irIdx = 0; irIdx < 5; ++irIdx)
     {
@@ -249,4 +248,57 @@ TEST_CASE ("SPACE convolution at 96 kHz and with a user impulse file", "[conv]")
     CHECK (std::abs (pkL - (base + 2000)) <= 2);
     CHECK (std::abs (pkR - (base + 3000)) <= 2);
     file.deleteFile();
+}
+
+TEST_CASE ("True stereo: four paths, each to its own side, no delay", "[conv][quality]")
+{
+    // One tap per path: L-L at 0, L-R at 700, R-L at 1500, R-R at 40.
+    const double fs = 48000.0;
+    juce::AudioBuffer<float> ir (4, 3000);
+    ir.clear();
+    const int at[4] = { 0, 700, 1500, 40 };
+    for (int c = 0; c < 4; ++c)
+        ir.setSample (c, at[c], 0.5f);
+    ConvolutionReverb conv;
+    conv.prepare (fs);
+    conv.installNow (ConvolutionReverb::buildKernel (ir, fs, fs));
+    for (int side = 0; side < 2; ++side)
+    {
+        conv.reset();
+        auto in = makeBuffer (0.1, fs);
+        in.setSample (side, 100, 1.0f);
+        const auto out = runConv (conv, in, 32);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            INFO ("input " << side << ", output " << ch);
+            CHECK (argMaxAbs (out, ch) == 100 + at[2 * side + ch]);
+        }
+    }
+}
+
+TEST_CASE ("Impulses keep their highs when they are resampled", "[conv][quality]")
+{
+    // A 44.1 kHz file in a 48 kHz session and the other way round: the spectrum
+    // of a click stays flat up to 18 kHz and nothing appears above its end.
+    for (auto [from, to] : { std::pair { 44100.0, 48000.0 }, { 48000.0, 44100.0 }, { 48000.0, 96000.0 }, { 96000.0, 48000.0 } })
+    {
+        juce::AudioBuffer<float> ir (2, 4096);
+        ir.clear();
+        ir.setSample (0, 400, 1.0f);
+        ir.setSample (1, 400, 1.0f);
+        const auto k = ConvolutionReverb::buildKernel (ir, from, to);
+        std::vector<float> w (1 << 14, 0.0f);
+        const int size = 1 << 13;
+        std::copy (k->head[0].begin(), k->head[0].end(), w.begin());
+        juce::dsp::FFT fft (13);
+        std::vector<float> spec (2 * (size_t) size, 0.0f);
+        std::copy (w.begin(), w.begin() + size, spec.begin());
+        fft.performFrequencyOnlyForwardTransform (spec.data());
+        auto level = [&] (double f) { return toDb (spec[(size_t) (f / to * size)]); };
+        INFO (from << " -> " << to << ": 10 kHz " << level (10000.0) - level (1000.0) << " dB, 18 kHz " << level (18000.0) - level (1000.0) << " dB");
+        CHECK (std::abs (level (10000.0) - level (1000.0)) < 0.1);
+        CHECK (std::abs (level (18000.0) - level (1000.0)) < 0.5);
+        if (to > 1.5 * from)
+            CHECK (level (0.5 * from + 3000.0) - level (1000.0) < -60.0);
+    }
 }

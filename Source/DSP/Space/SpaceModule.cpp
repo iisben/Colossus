@@ -258,7 +258,7 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
     if (reverbOn)
         tail = freezeAmt > 0.0f || fzTarget > 0.0f ? 120.0f : lateCtl.rt60 * std::max (1.0f, loMult) + preMs * 0.001f;
     if (convOn)
-        tail = std::max (tail, conv.getSeconds() + preMs * 0.001f + (float) conv.getLatency() / (float) fs);
+        tail = std::max (tail, conv.getSeconds() + preMs * 0.001f);
     if (delayOn)
         tail = std::max (tail, delay.getTailSeconds() + (reverbOn && pe.get (P::dToVerb) > 0.0f ? lateCtl.rt60 : 0.0f));
     tailSeconds = tail;
@@ -334,11 +334,9 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             pR[(size_t) i] = d < 1.0f ? R[i] : preR.readHermite (d);
             if (convRun)
             {
-                // The convolution engine's own block delay comes out of the pre-delay.
-                const float dc = d - (float) conv.getLatency();
                 const float in = 1.0f - freezeAmt;
-                cInL[(size_t) i] = in * (dc < 1.0f ? L[i] : preL.readHermite (dc));
-                cInR[(size_t) i] = in * (dc < 1.0f ? R[i] : preR.readHermite (dc));
+                cInL[(size_t) i] = in * pL[(size_t) i];
+                cInR[(size_t) i] = in * pR[(size_t) i];
             }
         }
 

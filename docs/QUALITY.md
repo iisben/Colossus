@@ -8,7 +8,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 |---|---|---|
 | 1 | Octaves, harmonies, shimmer | done |
 | 2 | Algorithmic reverb and plate | done |
-| 3 | Convolution | open |
+| 3 | Convolution | engine and generated spaces done; recorded spaces wait for your choice (list below) |
 | 4 | Limiter | open |
 | 5 | Saturation, distortion | open |
 | 6 | Bass enhancement | open |
@@ -75,3 +75,37 @@ Not proven by measurement: whether the modulation sounds lush rather than busy, 
 Small rooms remain 0.6 dB behind Valhalla. The plate is brighter than before (it used to lose its highs).
 
 CPU: hall 0.9 % of one core as before; plate 1.0 % (was 0.4 %).
+
+## 3. Convolution
+
+* True stereo: four paths instead of two. A sound on the left now fills the room on both sides. User files with four
+  channels (L-L, L-R, R-L, R-R) work the same way.
+* No delay of its own. Before, the first reflection came at least 10.7 ms late when the pre-delay was short.
+* Files at other sample rates are converted with a 48-point sinc (flat to 18 kHz; before, a 4-point interpolation that
+  dulled the highs).
+* The five spaces are computed from geometry: mirror images of two sources in a room with two cardioid microphones,
+  scattering, air absorption, and for the canyon 5200 facets per cliff. Left and right are alike in the lows and
+  unrelated in the highs, as with real microphones; the old ones had the same relation everywhere.
+* Their tails are stored at full resolution down to silence.
+
+| | Cathedral | Silo | Tunnel | Canyon | Void |
+|---|---|---|---|---|---|
+| Decay, broadband | 5.1 s | 6.7 s | 3.3 s | 3.1 s | 8.1 s |
+| Early against late energy (C80) | -3 dB | -2 dB | 4 dB | distinct echoes | -21 dB |
+
+CPU: 1.6 to 1.9 % of one core on top of the reverb, about as before, for twice the work.
+
+These are models. A trained ear will still tell them from a good recording, so this effect reaches "Strong" only with
+recorded spaces.
+
+### Recorded spaces: what could go in
+
+Nothing has been downloaded. Needed for a commercial plug-in: a licence that allows commercial use and distribution.
+
+| Source | Spaces | Licence as stated | Verdict |
+|---|---|---|---|
+| [Sonic Palimpsest, University of Kent](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/) | Chatham Historic Dockyard: Ropery, Tarred Yarn Store, No. 3 Covered Slip (two positions), HMS Cavalier, submarine Ocelot (two), Commissioner's House (six rooms), air raid shelter of 1939 | "licensed under CC BY 4.0", credit: Sonic Palimpsest team, 2022 | Usable with a credit in the manual and the about box. First choice: Covered Slip, Ropery, Ocelot, air raid shelter. Size and bit depth are not stated; the files are on Google Drive. |
+| [OpenAIR, University of York](https://www.openair.hosted.york.ac.uk/?page_id=2) | York Minster, Hamilton Mausoleum, a mine, a railway tunnel, a reactor hall and more | differs per space; could not be read (the site's certificate has expired) | Best collection for this plug-in, but each space has to be checked first |
+| [Voxengo free impulses](https://www.voxengo.com/impulses) | about 40 | no profit from distribution allowed | Not usable; also synthetic, not recorded |
+
+The safest source of all would be your own recordings: a sweep or a balloon in a space you like, four channels if you can.
