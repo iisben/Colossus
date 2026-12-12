@@ -277,10 +277,11 @@ TEST_CASE ("A NaN left in any stage is muted, cleared at once, and the sound com
                     if (i < from || i >= to)
                         worst = std::max (worst, std::abs (out.getSample (ch, i) - ref.getSample (ch, i)));
             CHECK (worst < 1.0e-6f);
-            // It fades back in (10 ms) instead of jumping to full level.
+            // It fades back in (5 ms) instead of jumping to full level.
+            const int back = caught + block + rig.engine.getLatencySamples();
             float excess = 0.0f;
             for (int ch = 0; ch < 2; ++ch)
-                for (int i = caught + block; i < caught + block + (int) (0.005 * fs); ++i)
+                for (int i = caught + block; i < back + (int) (0.002 * fs); ++i)
                     excess = std::max (excess, std::abs (out.getSample (ch, i)) - 0.6f * std::abs (ref.getSample (ch, i)));
             CHECK (excess < 1.0e-6f);
         }

@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "TestHelpers.h"
 #include <complex>
+#include <numeric>
 #include <juce_dsp/juce_dsp.h>
 
 using namespace testutil;
@@ -10,6 +11,7 @@ using namespace testutil;
 namespace
 {
 constexpr double kFs = 48000.0;
+int sec (double s, double fs) { return (int) std::lround (s * fs); }
 
 // Everything off that would hide or colour the effect under test.
 const ParamMap kPlain { { "m_size", 0.0f }, { "w_on", 0.0f }, { "wd_on", 0.0f }, { "s_on", 0.0f }, { "sf_autogain", 0.0f }, { "sf_lcomp", 0.0f },
@@ -275,4 +277,93 @@ TEST_CASE ("Freeze holds the sound: no loss, no drift of the highs", "[quality][
     INFO ("after 28 s: " << toDb (rms (held, last, win)) - toDb (rms (held, 0, win)) << " dB, highs " << toDb (rms (highs, last, win)) - toDb (rms (highs, 100, win)) << " dB");
     CHECK (std::abs (toDb (rms (held, last, win)) - toDb (rms (held, 0, win))) < 0.5);
     CHECK (std::abs (toDb (rms (highs, last, win)) - toDb (rms (highs, 100, win))) < 0.5);
+}
+
+namespace
+{
+// Peak between the samples (dB): 16 points per sample, from a 96-point sinc.
+double truePeakDb (const Stereo& b, int start, int end)
+{
+    constexpr int half = 48, over = 16;
+    std::vector<float> taps ((size_t) (over * 2 * half));
+    for (int p = 0; p < over; ++p)
+        for (int k = 0; k < 2 * half; ++k)
+        {
+            const double d = k - (half - 1) - (double) p / over, u = d / half;
+            const double w = std::abs (u) >= 1.0 ? 0.0 : 0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * u);
+            taps[(size_t) (p * 2 * half + k)] = (float) (w * (std::abs (d) < 1.0e-9 ? 1.0 : std::sin (juce::MathConstants<double>::pi * d) / (juce::MathConstants<double>::pi * d)));
+        }
+    double worst = 0.0;
+    for (int ch = 0; ch < b.getNumChannels(); ++ch)
+        for (int i = std::max (start, half); i < end - half; ++i)
+        {
+            const float* x = b.getReadPointer (ch) + i - half + 1;
+            if (std::max (std::abs (x[half - 1]), std::abs (x[half])) < 0.6 * worst)
+                continue;
+            for (int p = 0; p < over; ++p)
+                worst = std::max (worst, (double) std::abs (std::inner_product (x, x + 2 * half, taps.begin() + p * 2 * half, 0.0f)));
+        }
+    return toDb (worst);
+}
+
+// Everything that is not the tone, against the tone (dB).
+double residueDb (const Stereo& b, double fs, double freq, int start, int len)
+{
+    double cc = 0.0, ss = 0.0, cs = 0.0, xc = 0.0, xs = 0.0, xx = 0.0;
+    for (int i = 0; i < len; ++i)
+    {
+        const double w = 0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * (i + 0.5) / len), a = 2.0 * juce::MathConstants<double>::pi * freq * i / fs;
+        const double c = std::cos (a), s = std::sin (a), x = b.getSample (0, start + i);
+        cc += w * c * c; ss += w * s * s; cs += w * c * s; xc += w * x * c; xs += w * x * s; xx += w * x * x;
+    }
+    const double det = cc * ss - cs * cs, p = (xc * ss - xs * cs) / det, q = (xs * cc - xc * cs) / det;
+    const double tone = p * xc + q * xs;
+    return 0.5 * toDb (std::max (1.0e-30, xx - tone) / tone);
+}
+} // namespace
+
+TEST_CASE ("Limiter: the ceiling holds between the samples", "[quality][limiter]")
+{
+    for (double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (float clip : { 0.0f, 1.0f })
+        {
+            // A tone whose samples miss its peaks by 3 dB, noise up to the top, drums.
+            auto tone = sine (fs, 1.0, 0.24998 * fs, 1.8f);
+            auto noise = pinkNoise (fs, 1.0, 0.8f);
+            auto drums = drumLoop (fs, 1.0);
+            drums.applyGain (3.0f / peak (drums));
+            int k = 0;
+            for (auto* in : { &tone, &noise, &drums })
+            {
+                ColossusAudioProcessor p;
+                setParams (p, with (kPlain, { { "sf_clip", clip }, { "sf_ceiling", -1.0f } }));
+                const auto out = render (p, *in, { fs, 256 });
+                const double tp = truePeakDb (out, 0, out.getNumSamples());
+                INFO ("rate " << fs << ", soft clip " << clip << ", signal " << k++ << ": true peak " << tp << " dBTP");
+                CHECK (tp <= (fs < 50000.0 ? -0.95 : -0.80));   // the higher rates: full-band noise up to 96 kHz
+                CHECK (tp > -2.0);
+            }
+        }
+}
+
+TEST_CASE ("Limiter: low notes stay clean while it works", "[quality][limiter]")
+{
+    for (double f : { 41.0, 55.0, 110.0, 1000.0 })
+        for (float clip : { 0.0f, 1.0f })
+        {
+            ColossusAudioProcessor p;
+            setParams (p, with (kPlain, { { "sf_clip", clip } }));
+            const auto out = render (p, sine (kFs, 3.0, f, 1.995f), { kFs, 256 });   // 6 dB over
+            const double d = residueDb (out, kFs, f, sec (1.5, kFs), sec (1.2, kFs));
+            INFO (f << " Hz, soft clip " << clip << ": residue " << d << " dB");
+            CHECK (d < (clip > 0.5f ? -38.0 : -70.0));
+        }
+    // Below the ceiling nothing happens at all, with the soft clipper in or out.
+    for (float clip : { 0.0f, 1.0f })
+    {
+        ColossusAudioProcessor p;
+        setParams (p, with (kPlain, { { "sf_clip", clip } }));
+        const auto out = render (p, sine (kFs, 2.0, 110.0, 0.7f), { kFs, 256 });
+        CHECK (residueDb (out, kFs, 110.0, sec (0.5, kFs), sec (1.2, kFs)) < -100.0);
+    }
 }

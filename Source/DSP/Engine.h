@@ -86,6 +86,7 @@ private:
     static constexpr double kNanCooldownSeconds = 0.25;
     int nanCooldown = 0;
     dsp::Ramp recoverFade;
+    int recoverWait = 0;   // samples until the first sound after a reset is through the delay lines
     std::atomic<int> nonFiniteEvents { 0 };
 
     dsp::Ramp inGain, outGain, mixRamp;

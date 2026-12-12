@@ -65,6 +65,7 @@ void Engine::reset (bool keepAutoGain)
     resetDsp (keepAutoGain);
     nanCooldown = 0;
     recoverFade.reset (1.0f);
+    recoverWait = 0;
     for (auto* r : { &inGain, &outGain, &mixRamp })
         r->reset (r->target);
     bypass.snap();
@@ -110,7 +111,8 @@ void Engine::recoverFromNonFinite (float* L, float* R, int n) noexcept
         nanCooldown = (int) (kNanCooldownSeconds * fs);
     }
     recoverFade.reset (0.0f);
-    recoverFade.set (1.0f, std::max (1, (int) (0.01 * fs)));
+    recoverFade.set (1.0f, std::max (1, (int) (0.005 * fs)));
+    recoverWait = latency;
 }
 
 void Engine::controlTick() noexcept
@@ -283,7 +285,8 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     {
         for (int i = 0; i < n; ++i)
         {
-            const float f = recoverFade.next();
+            const float f = recoverWait > 0 ? 0.0f : recoverFade.next();
+            recoverWait = std::max (0, recoverWait - 1);
             L[i] *= f;
             R[i] *= f;
         }

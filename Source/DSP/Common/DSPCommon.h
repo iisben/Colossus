@@ -240,19 +240,22 @@ struct LR4
 // 16 kHz at 44.1 kHz, where 4 points already lose several dB above 10 kHz.
 struct SincTable
 {
+    // Modified Bessel function of order 0, for Kaiser windows.
+    static double bessel (double x) noexcept
+    {
+        double s = 1.0, term = 1.0;
+        for (int k = 1; k < 30; ++k)
+        {
+            term *= (0.5 * x / k) * (0.5 * x / k);
+            s += term;
+        }
+        return s;
+    }
+
     static constexpr int kPoints = 12, kPhases = 256;
     std::array<std::array<float, kPoints>, kPhases + 1> row {};
     SincTable() noexcept
     {
-        auto bessel = [] (double x) {
-            double s = 1.0, term = 1.0;
-            for (int k = 1; k < 30; ++k)
-            {
-                term *= (0.5 * x / k) * (0.5 * x / k);
-                s += term;
-            }
-            return s;
-        };
         constexpr double beta = 6.5;
         for (int p = 0; p <= kPhases; ++p)
         {

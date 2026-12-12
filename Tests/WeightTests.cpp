@@ -53,7 +53,10 @@ TEST_CASE ("Sub-harmonic synth adds an octave below", "[weight]")
     const double fund = toneLevel (out, fs, 90.0, sec (0.5, fs), sec (1.0, fs));
     INFO ("sub " << toDb (sub / fund) << " dB re fundamental");
     CHECK (toDb (sub / fund) > -9.0);
-    CHECK (meanAbsDC (out) < 1.0e-3);
+    Stereo cycles (2, sec (1.0, fs));   // 45 whole ones
+    for (int ch = 0; ch < 2; ++ch)
+        cycles.copyFrom (ch, 0, out, ch, sec (0.5, fs), cycles.getNumSamples());
+    CHECK (meanAbsDC (cycles) < 1.0e-3);
 }
 
 TEST_CASE ("Sub sine locks to the fundamental or an octave below", "[weight]")

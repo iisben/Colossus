@@ -3,6 +3,7 @@
 #include "../Common/DSPCommon.h"
 #include "../Common/OversampledStage.h"
 #include "Params/ParamEngine.h"
+#include "TruePeakLimiter.h"
 
 namespace colossus
 {
@@ -43,16 +44,14 @@ struct LoudnessMeter
     }
 };
 
-// Output kernel run at the oversampled rate: knee soft-clipper followed by a
-// look-ahead peak limiter (min-hold + release + box-average, which guarantees
-// the gain is already down when the delayed peak arrives).
+// Soft clipper, run at the oversampled rate: takes the tips off short peaks.
+// Nothing below -2 dB of the ceiling is touched; the most that gets through is
+// 3 dB above it, which is left to the limiter.
 class OutputKernel
 {
 public:
-    static constexpr float kLookaheadSeconds = 0.0015f;
-
-    void prepare (double rate, int maxBlock, int factor);
-    void reset();
+    void prepare (double rate, int, int) { clip.prepare (rate, 30.0f); reset(); }
+    void reset() { clip.snap(); }
     // settle: the soft clipper is in or out at once, without a fade.
     void setParams (float ceilingGain, bool clipOn, bool settle) noexcept
     {
@@ -62,25 +61,19 @@ public:
             clip.snap();
     }
     void process (float* L, float* R, int n) noexcept;
-    int getBaseLatency() const noexcept { return laBase; }
-    float takeMinGain() noexcept { const float g = minGain; minGain = 1.0f; return g; }
 
 private:
     float softClip (float x) const noexcept;
-
-    dsp::SlidingMin holdMin;
-    dsp::DelayLine dl, dr;
-    std::vector<float> ring;
-    double sum = 0.0;
-    int ringPos = 0, window = 1, la = 0, laBase = 0;
-    float rel = 0.0f, relA = 0.0f, ceiling = 1.0f, minGain = 1.0f;
+    float ceiling = 1.0f;
     dsp::Enabler clip;
 };
 
 // SAFETY: always the last stage.
 //   wet path : DC block -> bass mono -> mono-safe -> tilt -> auto-gain -> loudness comp
 //   then (engine) phase-aligned dry/wet mix + output gain
-//   output   : oversampled soft clip + look-ahead limiter -> final ceiling clamp
+//   output   : levelling -> oversampled soft clip -> true-peak limiter
+//              (levelling: with Soft Clip on, sound that stays above the ceiling
+//              is turned down slowly, so that only its peaks are clipped)
 class SafetyModule
 {
 public:
@@ -90,7 +83,7 @@ public:
     void processWet (float* L, float* R, int n) noexcept;
     void processOutput (float* L, float* R, int n) noexcept;
 
-    int getOutputLatency() const noexcept { return outStage.getLatency() + kernelLatency; }
+    int getOutputLatency() const noexcept { return outStage.getLatency() + limiter.getLatency(); }
     float getAutoGainDb() const noexcept { return agDb; }
     float takeLimiterGainDb() noexcept;
 
@@ -114,7 +107,10 @@ private:
     float eM = 0.0f, eS = 0.0f, msA = 0.0f, msGain = 1.0f, msDown = 0.0f, msUp = 0.0f;
 
     dsp::OversampledStage<OutputKernel> outStage;
-    int kernelLatency = 0;
+    TruePeakLimiter limiter;
+    dsp::Enabler levelling;
+    dsp::SlidingMin levelHold;
+    float levelGain = 1.0f, levelDown = 0.0f, levelUp = 0.0f;
     float ceiling = 1.0f;
     float limiterMinGain = 1.0f;
 };

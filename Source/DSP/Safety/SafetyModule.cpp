@@ -7,38 +7,10 @@ using namespace dsp;
 // ---------------------------------------------------------------------------
 // OutputKernel
 // ---------------------------------------------------------------------------
-void OutputKernel::prepare (double rate, int, int factor)
-{
-    laBase = std::max (1, (int) std::lround (kLookaheadSeconds * rate / (double) factor));
-    la = laBase * factor;
-    window = la + 1;
-    holdMin.prepare (window);
-    ring.assign ((size_t) window, 1.0f);
-    dl.prepare (la + 1);
-    dr.prepare (la + 1);
-    relA = 1.0f - onePoleCoeff (0.08f, rate);
-    clip.prepare (rate, 30.0f);
-    reset();
-}
-
-void OutputKernel::reset()
-{
-    holdMin.reset();
-    std::fill (ring.begin(), ring.end(), 1.0f);
-    sum = (double) window;
-    ringPos = 0;
-    rel = 1.0f;
-    dl.reset();
-    dr.reset();
-    clip.snap();
-    minGain = 1.0f;
-}
-
 float OutputKernel::softClip (float x) const noexcept
 {
-    // Knee clipper: linear below T, tanh knee approaching C (= ceiling + 1 dB).
-    const float c = ceiling * 1.122f;
-    const float t = 0.5f * c;
+    // Linear below T, then a tanh knee towards C.
+    const float c = 1.4f * ceiling, t = 0.8f * ceiling;
     const float a = std::abs (x);
     if (a <= t)
         return x;
@@ -48,31 +20,13 @@ float OutputKernel::softClip (float x) const noexcept
 
 void OutputKernel::process (float* L, float* R, int n) noexcept
 {
-    const float thr = ceiling * 0.995f;
+    if (clip.idle())
+        return;
     for (int i = 0; i < n; ++i)
     {
-        float xl = L[i], xr = R[i];
-        const float c = clip.next();
-        if (c > 0.0f)
-        {
-            const float yl = softClip (xl), yr = softClip (xr);
-            xl = c < 1.0f ? xl + c * (yl - xl) : yl;
-            xr = c < 1.0f ? xr + c * (yr - xr) : yr;
-        }
-        const float peak = std::max (std::abs (xl), std::abs (xr));
-        const float req = peak > thr ? thr / peak : 1.0f;
-        const float held = holdMin.push (req);
-        rel = held < rel ? held : rel + relA * (held - rel);
-        sum += (double) rel - (double) ring[(size_t) ringPos];
-        ring[(size_t) ringPos] = rel;
-        if (++ringPos == window)
-            ringPos = 0;
-        const float g = std::min (1.0f, (float) (sum / (double) window));
-        minGain = std::min (minGain, g);
-        dl.push (xl);
-        dr.push (xr);
-        L[i] = dl.read (la) * g;
-        R[i] = dr.read (la) * g;
+        const float c = clip.next(), yl = softClip (L[i]), yr = softClip (R[i]);
+        L[i] = c < 1.0f ? L[i] + c * (yl - L[i]) : yl;
+        R[i] = c < 1.0f ? R[i] + c * (yr - R[i]) : yr;
     }
 }
 
@@ -93,8 +47,11 @@ void SafetyModule::prepare (double sampleRate, int maxBlock)
     msUp = onePoleCoeff (0.3f, fs);
 
     outStage.prepare (fs, maxBlock, maxOversamplingLog2 (fs));
-    kernelLatency = 0;
-    outStage.forEachKernel ([this] (OutputKernel& k) { kernelLatency = k.getBaseLatency(); });
+    limiter.prepare (fs, maxBlock);
+    levelling.prepare (fs, 30.0f);
+    levelHold.prepare ((int) std::lround (0.017 * fs));
+    levelDown = 1.0f - onePoleCoeff (0.2f, fs);
+    levelUp = 1.0f - onePoleCoeff (0.15f, fs);
     reset();
 }
 
@@ -112,6 +69,9 @@ void SafetyModule::reset (bool keepAutoGain)
     designedTilt = designedLcLo = designedLcHi = 1000.0f;
     designTone();
     outStage.reset();
+    limiter.reset();
+    levelHold.reset();
+    levelGain = 1.0f;
     limiterMinGain = 1.0f;
 }
 
@@ -188,6 +148,10 @@ void SafetyModule::updateControl (const ParamEngine& pe, int osTargetLog2, const
     const bool clipOn = pe.on (P::sfClip);
     outStage.forEachKernel ([this, clipOn] (OutputKernel& k) { k.setParams (ceiling, clipOn, settle); });
     outStage.setTargetFactorLog2 (osTargetLog2);
+    limiter.setCeiling (ceiling);
+    levelling.setTarget (clipOn);
+    if (settle)
+        levelling.snap();
     settle = false;
 }
 
@@ -275,8 +239,21 @@ void SafetyModule::processWet (float* L, float* R, int n) noexcept
 
 void SafetyModule::processOutput (float* L, float* R, int n) noexcept
 {
+    const float levelTo = 1.1f * ceiling;
+    float lowest = 1.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float pk = std::max (std::abs (L[i]), std::abs (R[i]));
+        const float held = levelHold.push (pk > levelTo ? levelTo / pk : 1.0f);
+        levelGain += (held < levelGain ? levelDown : levelUp) * (held - levelGain);
+        const float g = 1.0f + levelling.next() * (levelGain - 1.0f);
+        lowest = std::min (lowest, g);
+        L[i] *= g;
+        R[i] *= g;
+    }
     outStage.process (L, R, n);
-    outStage.forEachKernel ([this] (OutputKernel& k) { limiterMinGain = std::min (limiterMinGain, k.takeMinGain()); });
+    limiter.process (L, R, n);
+    limiterMinGain = std::min (limiterMinGain, lowest * limiter.takeMinGain());
     for (int i = 0; i < n; ++i)
     {
         L[i] = juce::jlimit (-ceiling, ceiling, L[i]);

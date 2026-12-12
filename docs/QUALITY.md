@@ -9,7 +9,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 | 1 | Octaves, harmonies, shimmer | done |
 | 2 | Algorithmic reverb and plate | done |
 | 3 | Convolution | engine and generated spaces done; recorded spaces wait for your choice (list below) |
-| 4 | Limiter | open |
+| 4 | Limiter | done |
 | 5 | Saturation, distortion | open |
 | 6 | Bass enhancement | open |
 | 7 | Multiband compression | open |
@@ -49,7 +49,7 @@ long as the decay says. Partials of a four-note chord against everything else in
 
 Reverse shimmer keeps its backwards grains and is not meant to be clean (0.8 dB).
 
-Cost (M4 Pro, 48 kHz): one octave layer about 1.3 % of one core; shimmer 2.4 %.
+Cost (M4 Pro, 48 kHz): one octave layer 1.4 % of one core, all four 2.7 %; shimmer 2.4 %.
 
 ## 2. Algorithmic reverb and plate
 
@@ -109,3 +109,24 @@ Nothing has been downloaded. Needed for a commercial plug-in: a licence that all
 | [Voxengo free impulses](https://www.voxengo.com/impulses) | about 40 | no profit from distribution allowed | Not usable; also synthetic, not recorded |
 
 The safest source of all would be your own recordings: a sweep or a balloon in a space you like, four channels if you can.
+
+## 4. Limiter
+
+New (`Source/DSP/Safety/TruePeakLimiter.h`): it looks at the signal between the samples, has 4 ms of look-ahead instead
+of 1.5, keeps its gain still within a cycle of a low note, and lets go fast after a single peak but slowly after
+reduction that goes on. Soft Clip now only takes the tips off short peaks; whatever stays too loud is turned down
+instead of being clipped all the time. Below -2 dB of the ceiling nothing is touched (it was -5 dB).
+
+Ceiling -0.3 dB. "Limit Pro" is a commercial limiter with its true-peak mode on, set to the same ceiling.
+
+| | Before, Soft Clip on | After, on | Before, off | After, off | Limit Pro |
+|---|---|---|---|---|---|
+| Highest true peak | +1.6 dB | -0.28 dB | +0.5 dB | -0.28 dB | -0.1 dB |
+| Distortion, 50 Hz tone 6 dB over | -15 dB | -42 dB | -38 dB | -140 dB | -19 to -22 dB |
+| Distortion, tone at -3 dB | -51 dB | -142 dB | -142 dB | -142 dB | -146 dB |
+| 7 kHz under a loud 60 Hz tone, side products | -4 dB | -36 dB | -40 dB | -84 dB | -16 to -20 dB |
+| Full mix, 8 dB over, loudness (RMS) | -10.8 dB | -11.6 dB | -12.0 dB | -11.7 dB | -11.0 to -11.3 dB |
+| Drums, 8 dB over, loudness (RMS) | -12.4 dB | -13.6 dB | -15.7 dB | -14.1 dB | -12.7 to -13.3 dB |
+
+With Soft Clip on, sound pushed far over the ceiling is now about 1 dB quieter than before, because it is no longer
+clipped flat. Delay of the whole plug-in: 6.5 ms instead of 4. CPU: 0.1 % while limiting, nothing otherwise.
