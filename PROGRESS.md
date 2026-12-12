@@ -261,8 +261,9 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
 - Added the same day: four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) from the Sonic Palimpsest
   library, CC BY 4.0, prepared by `tools/Spaces/prepare_spaces.py`; the Impulse menu has headings. 147 test cases pass.
 - Eight presets in a new category, *Recorded Spaces* (two per place; 106 presets in all), 2.9 to 7.2 % of one core.
-- Open: a listening pass (nobody has heard it yet), the Audio Unit checks (need an installed build). Nothing was installed
-  or pushed.
+- Installed on 12 December 2026 (VST3, AU, Standalone); pluginval strictness 10 passes on the installed VST3 and AU, and
+  `auval -v aufx Clss Bnra` passes. The version before is kept in `Backup/` (outside git).
+- Open: a listening pass (nobody has heard it yet) and a session in a DAW. Nothing was pushed.
 
 ## Milestones
 
