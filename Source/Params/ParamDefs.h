@@ -67,6 +67,7 @@
     X(tOctM1,      "t_oct_m1",     "-1 Oct",           Float, 0, 100, 0, Lin, 0, "%", "", Thick, "Harmonizer") \
     X(tOctP1,      "t_oct_p1",     "+1 Oct",           Float, 0, 100, 0, Lin, 0, "%", "", Thick, "Harmonizer") \
     X(tFifth,      "t_fifth",      "+7 Semis",         Float, 0, 100, 0, Lin, 0, "%", "", Thick, "Harmonizer") \
+    X(tFormant,    "t_formant",    "Keep Formants",    Float, 0, 100, 70, Lin, 0, "%", "", Thick, "Harmonizer") \
     X(tSatDrive,   "t_sat_drive",  "Saturation",       Float, 0, 100, 0, Lin, 0, "%", "", Thick, "Saturation") \
     X(tSatX1,      "t_sat_x1",     "Sat Low X",        Float, 60, 1000, 220, Log, 0, "Hz", "", Thick, "Saturation") \
     X(tSatX2,      "t_sat_x2",     "Sat High X",       Float, 1000, 10000, 3200, Log, 0, "Hz", "", Thick, "Saturation") \

@@ -236,6 +236,48 @@ struct LR4
     float hp (float x) noexcept { return b.processHP (a.processHP (x)); }
 };
 
+// Windowed-sinc interpolation: 12 points (Kaiser window), flat to 0.1 dB up to
+// 16 kHz at 44.1 kHz, where 4 points already lose several dB above 10 kHz.
+struct SincTable
+{
+    static constexpr int kPoints = 12, kPhases = 256;
+    std::array<std::array<float, kPoints>, kPhases + 1> row {};
+    SincTable() noexcept
+    {
+        auto bessel = [] (double x) {
+            double s = 1.0, term = 1.0;
+            for (int k = 1; k < 30; ++k)
+            {
+                term *= (0.5 * x / k) * (0.5 * x / k);
+                s += term;
+            }
+            return s;
+        };
+        constexpr double beta = 6.5;
+        for (int p = 0; p <= kPhases; ++p)
+        {
+            const double f = (double) p / kPhases;
+            double sum = 0.0;
+            for (int i = 0; i < kPoints; ++i)
+            {
+                // Point i lies (i - 5) samples behind the integer delay.
+                const double x = (double) (i - (kPoints / 2 - 1)) - f, u = x / (0.5 * kPoints);
+                const double w = std::abs (u) >= 1.0 ? 0.0 : bessel (beta * std::sqrt (1.0 - u * u)) / bessel (beta);
+                const double v = w * (std::abs (x) < 1.0e-9 ? 1.0 : std::sin (kPiD * x) / (kPiD * x));
+                row[(size_t) p][(size_t) i] = (float) v;
+                sum += v;
+            }
+            for (auto& v : row[(size_t) p])
+                v = (float) (v / sum);
+        }
+    }
+    static const SincTable& get() noexcept
+    {
+        static const SincTable table;
+        return table;
+    }
+};
+
 // Power-of-two circular delay line.  After push(x): read(0) == x.
 class DelayLine
 {
@@ -276,6 +318,24 @@ public:
         const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
         const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
         return ((c3 * f + c2) * f + c1) * f + x0;
+    }
+
+    // For moving reads of full-range sound; d is at least 5 samples.
+    static constexpr float kMinSinc = (float) (SincTable::kPoints / 2 - 1);
+    float readSinc (const SincTable& table, float d) const noexcept
+    {
+        d = std::max (d, kMinSinc);
+        const int i = (int) d;
+        const float f = (d - (float) i) * (float) SincTable::kPhases;
+        const int p = (int) f;
+        const float g = f - (float) p;
+        const auto& a = table.row[(size_t) p];
+        const auto& b = table.row[(size_t) p + 1];
+        const int first = w - i + (SincTable::kPoints / 2 - 1);
+        float y = 0.0f;
+        for (int k = 0; k < SincTable::kPoints; ++k)
+            y += (a[(size_t) k] + g * (b[(size_t) k] - a[(size_t) k])) * buf[(size_t) ((first - k) & mask)];
+        return y;
     }
 
 private:

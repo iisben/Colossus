@@ -2,6 +2,7 @@
 
 #include "../Common/DSPCommon.h"
 #include "../Common/PitchShifter.h"
+#include "../Common/SpectralShifter.h"
 #include "../Common/OversampledStage.h"
 #include "ThicknessNL.h"
 #include "Params/ParamEngine.h"
@@ -18,8 +19,9 @@ namespace colossus
 //    pitch wobble cancels in the mono sum.  4 modes + continuous depth;
 //  * unison: 2..8 static-detune voices (pitch shifters with spread pre-delays)
 //    panned alternately across the stereo field;
-//  * octave layers -2, -1, +1 octave and +7 semitones (no formant
-//    preservation; low layers low-passed, high layers high-passed);
+//  * octave layers -2, -1, +1 octave and +7 semitones from one polyphonic
+//    spectral shifter, with the formants kept as far as wanted (low layers
+//    low-passed, high layers high-passed), about 37 ms behind the sound;
 //  * ThicknessNL (saturation, exciter, distortion) in an OversampledStage.
 // Latency = the oversampler's (fixed); while the module is off the signal
 // goes through a matching delay so the plug-in latency never changes.
@@ -67,7 +69,7 @@ private:
     int feedFade = 0;     // kFeedFadeMs in samples
 
     // Octave layers: -24, -12, +12, +7 semitones.
-    dsp::PitchShifter oct[4];
+    dsp::SpectralShifter oct;
     dsp::SVF octFilt[4];
     dsp::SVF octDc[2];   // 30 Hz high-pass: keeps the octave-down layers out of the infrasonic range
     dsp::Ramp octAmt[4];

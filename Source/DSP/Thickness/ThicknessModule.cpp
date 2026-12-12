@@ -13,7 +13,6 @@ struct EnsembleMode
 // Dimension-D-like modes: I-III slow and progressively deeper, IV faster.
 constexpr EnsembleMode kEnsModes[4] = { { 0.25f, 0.9f, 7.0f }, { 0.25f, 1.5f, 7.5f }, { 0.3f, 2.1f, 8.0f }, { 0.5f, 1.3f, 6.5f } };
 constexpr float kOctSemis[4] = { -24.0f, -12.0f, 12.0f, 7.0f };
-constexpr float kOctWindowMs[4] = { 100.0f, 70.0f, 45.0f, 50.0f };
 
 float bbdSat (float x) noexcept { return fastTanh (1.5f * x) * (1.0f / 1.5f); }
 } // namespace
@@ -39,12 +38,9 @@ void ThicknessModule::prepare (double sampleRate)
     ensModeA = 1.0f - onePoleCoeff (0.05f, fs / (double) kTick);
     for (auto& u : uni)
         u.prepare (fs, 40.0f);
+    oct.prepare (fs);
     for (int k = 0; k < 4; ++k)
-    {
-        oct[k].prepare (fs, 110.0f);
-        oct[k].setWindowMs (kOctWindowMs[k]);
-        oct[k].setSemitones (kOctSemis[k]);
-    }
+        oct.setSemitones (k, kOctSemis[k]);
     octFilt[0].set (900.0f, 0.7071f, fs);
     octFilt[1].set (1800.0f, 0.7071f, fs);
     octFilt[2].set (150.0f, 0.7071f, fs);
@@ -64,9 +60,10 @@ void ThicknessModule::resetLayers()
     ensPostB.reset();
     for (auto& u : uni)
         u.reset();
+    oct.reset();
     for (int k = 0; k < 4; ++k)
     {
-        oct[k].reset();
+        oct.setActive (k, false);
         octFilt[k].reset();
     }
     for (auto& d : octDc)
@@ -110,8 +107,8 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
     const float cents = pe.get (P::tDblCents), dms = pe.get (P::tDblDelay);
     dbl[0].setSemitones (cents * 0.01f);
     dbl[1].setSemitones (-cents * 0.01f);
-    dbl[0].setWindowMs (30.0f);
-    dbl[1].setWindowMs (30.0f);
+    dbl[0].setWindowMs (12.0f);
+    dbl[1].setWindowMs (12.0f);
     dbl[0].setOffsetMs (dms);
     dbl[1].setOffsetMs (std::min (41.0f, dms * 1.37f));
     dblAmt.set (pe.get (P::tDblAmt) * 0.01f * 0.7f, kTick);
@@ -147,7 +144,7 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
             continue;
         const float pos = 2.0f * (float) v / (float) (V - 1) - 1.0f;
         uni[v].setSemitones (det * pos * 0.01f);
-        uni[v].setWindowMs (35.0f);
+        uni[v].setWindowMs (12.0f);
         uni[v].setOffsetMs (3.0f + 2.1f * (float) v);
         // A voice that comes back starts from silence, not from the audio it
         // held when it was switched off, and at the delay set just now.
@@ -165,6 +162,7 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
     const float octLv[4] = { pe.get (P::tOctM2), pe.get (P::tOctM1), pe.get (P::tOctP1), pe.get (P::tFifth) };
     for (int k = 0; k < 4; ++k)
         octAmt[k].set (octLv[k] * 0.01f, kTick);
+    oct.setFormant (pe.get (P::tFormant) * 0.01f);
 
     // Nonlinear stage: drive x per-band amount; residual weight saturates at 25 %.
     const float drive = pe.get (P::tSatDrive) * 0.01f;
@@ -252,12 +250,18 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
     for (int k = 0; k < 4; ++k)
         if (! octRun[k] && octAmt[k].target > 0.0f)
         {
-            oct[k].reset (fadeIn);
+            if (octRun[0] || octRun[1] || octRun[2] || octRun[3])
+                oct.resetLayer (k);
+            else
+                oct.reset (fadeIn);
+            oct.setActive (k, true);
             octFilt[k].reset();
             if (k < 2)
                 octDc[k].reset();
             octRun[k] = true;
         }
+    const bool octAny = octRun[0] || octRun[1] || octRun[2] || octRun[3];
+    std::array<float, SpectralShifter::kLayers> octOut {};
 
     for (int i = 0; i < n; ++i)
     {
@@ -303,12 +307,14 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
             yr += ua * ur;
         }
 
+        if (octAny)
+            oct.process (m, octOut);
         for (int k = 0; k < 4; ++k)
         {
             const float oa = octAmt[k].next();
             if (! octRun[k])
                 continue;
-            const float o = oct[k].process (m);
+            const float o = octOut[(size_t) k];
             const float f = k < 2 ? octDc[k].processHP (octFilt[k].processLP (o)) : octFilt[k].processHP (o);
             yl += oa * f;
             yr += oa * f;
@@ -327,7 +333,10 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
         uniRun = false;
     for (int k = 0; k < 4; ++k)
         if (octRun[k] && octAmt[k].cur <= 0.0f && octAmt[k].target <= 0.0f)
+        {
             octRun[k] = false;
+            oct.setActive (k, false);
+        }
 
     nl.process (wl.data(), wr.data(), n);
 

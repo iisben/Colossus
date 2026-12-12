@@ -138,3 +138,14 @@ foreach(t Catch2 Catch2WithMain)
         set_target_properties(${t} PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
     endif()
 endforeach()
+
+# ---------------------------------------------------------------------------
+# Offline renderer for measurements and listening tests (scripts/quality.sh).
+# ---------------------------------------------------------------------------
+juce_add_console_app(ColossusRender PRODUCT_NAME "ColossusRender")
+target_sources(ColossusRender PRIVATE tools/Render/Main.cpp)
+set_source_files_properties(tools/Render/Main.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+target_link_libraries(ColossusRender PRIVATE
+    ColossusCore
+    juce::juce_recommended_config_flags)
+set_target_properties(ColossusRender PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}" EXCLUDE_FROM_ALL ON)

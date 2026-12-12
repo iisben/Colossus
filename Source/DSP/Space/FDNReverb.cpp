@@ -28,8 +28,11 @@ void FDNReverb::prepare (double sampleRate)
         apLen[(size_t) k] = (int) std::lround (kApMs[k] * 0.0001 * fs * 1.3);
         apLine[(size_t) k].prepare (apLen[(size_t) k] + 4);
     }
-    for (int i = 0; i < 4; ++i)
-        shifters[(size_t) i].prepare (fs, 110.0f);
+    for (auto& s : shifters)
+    {
+        s.prepare (fs, 110.0f);
+        s.setConvex (true);
+    }
     for (int i = 0; i < kMaxLines; ++i)
         modScale[(size_t) i] = 0.55f + 0.45f * std::fmod (0.618034f * (float) (i + 1), 1.0f);
     setStructure (N, matrix);

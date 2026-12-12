@@ -32,7 +32,10 @@ void DattorroPlate::prepare (double sampleRate)
         prep (tankD2[h], kD2[h], kMaxScale);
     }
     for (auto& s : shifters)
+    {
         s.prepare (fs, 110.0f);
+        s.setConvex (true);
+    }
     bandwidth.setCutoff (16000.0f, fs);
     reset();
 }
