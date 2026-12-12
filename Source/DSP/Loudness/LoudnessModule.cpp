@@ -7,14 +7,28 @@ using namespace dsp;
 namespace
 {
 constexpr float kDownThr = -28.0f, kUpThr = -40.0f, kMaxUp = 18.0f, kFloor = -75.0f;
-constexpr float kBaseAtt[3] = { 0.012f, 0.008f, 0.004f };
-constexpr float kBaseRel[3] = { 0.20f, 0.15f, 0.10f };
+constexpr float kKnee = 8.0f;
+constexpr double kWindow[3] = { 0.010, 0.0035, 0.0012 };   // each of the two averages
+constexpr double kBaseAtt[3] = { 0.006, 0.005, 0.003 };
+constexpr double kBaseRel[3] = { 0.20, 0.15, 0.10 };
+
+// How far x is above 0, with a rounded corner.
+float above (float x) noexcept
+{
+    if (x <= -0.5f * kKnee)
+        return 0.0f;
+    return x >= 0.5f * kKnee ? x : (x + 0.5f * kKnee) * (x + 0.5f * kKnee) / (2.0f * kKnee);
+}
 } // namespace
 
 void LoudnessModule::prepare (double sampleRate)
 {
     fs = sampleRate;
     enable.prepare (fs, 20.0f);
+    dryEnable.prepare (fs, 20.0f);
+    for (int b = 0; b < 3; ++b)
+        level[b].prepare (fs, 2.0 * kWindow[b]);
+    nyHold.prepare ((int) std::lround (0.0125 * fs));
     nyAtt = onePoleCoeff (0.001f, fs);
     nyRel = onePoleCoeff (0.1f, fs);
     tsA = onePoleCoeff (0.001f, fs);
@@ -24,6 +38,7 @@ void LoudnessModule::prepare (double sampleRate)
 void LoudnessModule::reset()
 {
     enable.snap();
+    dryEnable.snap();
     wasIdle = ! enable.active();
     for (int c = 0; c < 2; ++c)
     {
@@ -32,12 +47,19 @@ void LoudnessModule::reset()
         apLo[c].reset();
         dryAp1[c].reset();
         dryAp2[c].reset();
+        outAp1[c].reset();
+        outAp2[c].reset();
         smLo[c].reset();
         smMid[c].reset();
         smHi[c].reset();
     }
-    for (auto& e : env)
-        e = 0.0f;
+    for (int b = 0; b < 3; ++b)
+    {
+        level[b].reset();
+        gainNow[b] = 1.0f;
+        gainStep[b] = 0.0f;
+    }
+    nyHold.reset();
     nyEnv = 0.0f;
     tsDb = 0.0f;
     for (auto* r : { &depthDown, &depthUp, &nyAmt, &tsAtt, &tsSus, &mix })
@@ -50,6 +72,7 @@ void LoudnessModule::reset()
 void LoudnessModule::updateControl (const ParamEngine& pe, bool engaged)
 {
     enable.setTarget (engaged);
+    dryEnable.setTarget (engaged && mixedDry);
 
     const float x2 = pe.get (P::lOttX2), x1 = std::min (pe.get (P::lOttX1), 0.5f * x2);
     if (std::abs (x1 - dX1) > 0.1f)
@@ -58,6 +81,7 @@ void LoudnessModule::updateControl (const ParamEngine& pe, bool engaged)
         {
             xo1[c].set (x1, fs);
             dryAp1[c].set (x1, 0.70710678f, fs);
+            outAp1[c].set (x1, 0.70710678f, fs);
         }
         dX1 = x1;
     }
@@ -68,6 +92,7 @@ void LoudnessModule::updateControl (const ParamEngine& pe, bool engaged)
             xo2[c].set (x2, fs);
             apLo[c].set (x2, 0.70710678f, fs);
             dryAp2[c].set (x2, 0.70710678f, fs);
+            outAp2[c].set (x2, 0.70710678f, fs);
         }
         dX2 = x2;
     }
@@ -75,16 +100,21 @@ void LoudnessModule::updateControl (const ParamEngine& pe, bool engaged)
     const float t = pe.get (P::lOttTime) * 0.01f;
     if (std::abs (t - dTime) > 1.0e-3f)
     {
-        const float k = std::pow (10.0f, 2.0f * (t - 0.5f));
+        const double k = std::pow (10.0, 2.0 * ((double) t - 0.5));
         for (int b = 0; b < 3; ++b)
-        {
-            att[b] = onePoleCoeff (std::max (0.0005f, kBaseAtt[b] * k), fs);
-            rel[b] = onePoleCoeff (std::max (0.01f, kBaseRel[b] * k), fs);
-        }
+            level[b].set (kWindow[b] * std::clamp (k, 1.0, 2.0), std::max (0.0005, kBaseAtt[b] * k), std::max (0.01, kBaseRel[b] * k));
         dTime = t;
     }
     const float depth = pe.get (P::lOttDepth) * 0.01f;
-    ottOn = depth > 0.0f || depthDown.cur > 0.0f || depthUp.cur > 0.0f;
+    const bool ottNow = depth > 0.0f || depthDown.cur > 0.0f || depthUp.cur > 0.0f;
+    if (ottOn && ! ottNow)
+        for (int b = 0; b < 3; ++b)
+        {
+            level[b].reset();
+            gainNow[b] = 1.0f;
+            gainStep[b] = 0.0f;
+        }
+    ottOn = ottNow;
     // Downward: ratio 1..10 -> slope (1 - 1/R); upward: ratio 1..4.
     const float rd = 1.0f + 9.0f * pe.get (P::lOttDown) * 0.01f;
     const float ru = 1.0f + 3.0f * pe.get (P::lOttUp) * 0.01f;
@@ -152,19 +182,17 @@ void LoudnessModule::process (float* L, float* R, int n, const AnalysisView& an)
         const float dd = depthDown.next(), du = depthUp.next();
         for (int b = 0; b < 3; ++b)
         {
-            const float og = outG[b].next();
-            float g = og;
+            float g = outG[b].next();
             if (ottOn)
             {
-                const float sq = std::max (band[b][0] * band[b][0], band[b][1] * band[b][1]);
-                env[b] = sq + (sq > env[b] ? att[b] : rel[b]) * (env[b] - sq);
-                const float lv = 10.0f * std::log10 (env[b] + 1.0e-12f);
-                float gDb = 0.0f;
-                if (lv > kDownThr)
-                    gDb -= dd * (lv - kDownThr);
-                else if (lv < kUpThr)
-                    gDb += du * std::min (kMaxUp / 0.75f, kUpThr - lv) * clamp01 ((lv - kFloor) / 10.0f);
-                g *= dbToGain (std::min (kMaxUp, gDb));
+                if (level[b].push (std::max (band[b][0] * band[b][0], band[b][1] * band[b][1])))
+                {
+                    const float lv = level[b].level();
+                    const float gDb = du * std::min (kMaxUp / 0.75f, above (kUpThr - lv)) * clamp01 ((lv - kFloor) / 10.0f) - dd * above (lv - kDownThr);
+                    gainStep[b] = (dbToGain (std::min (kMaxUp, gDb)) - gainNow[b]) / (float) LevelDetector::kEvery;
+                }
+                gainNow[b] += gainStep[b];
+                g *= gainNow[b];
             }
             band[b][0] *= g;
             band[b][1] *= g;
@@ -176,10 +204,10 @@ void LoudnessModule::process (float* L, float* R, int n, const AnalysisView& an)
         const float na = nyAmt.next();
         if (na > 0.0f)
         {
-            const float sq = std::max (y[0] * y[0], y[1] * y[1]);
+            const float sq = -nyHold.push (-std::max (y[0] * y[0], y[1] * y[1]));
             nyEnv = sq + (sq > nyEnv ? nyAtt : nyRel) * (nyEnv - sq);
             const float lv = 10.0f * std::log10 (nyEnv + 1.0e-12f);
-            const float gr = lv > nyThr ? (lv - nyThr) * nySlope : 0.0f;
+            const float gr = above (lv - nyThr) * nySlope;
             const float g = 1.0f + na * dbToGain (nyMakeup - gr);
             y[0] *= g;
             y[1] *= g;
@@ -211,5 +239,14 @@ void LoudnessModule::process (float* L, float* R, int n, const AnalysisView& an)
                 R[i] = out;
         }
     }
+}
+
+void LoudnessModule::alignDry (float& l, float& r) noexcept
+{
+    if (dryEnable.idle())
+        return;
+    const float f = dryEnable.next();
+    l += f * (outAp2[0].processAP (outAp1[0].processAP (l)) - l);
+    r += f * (outAp2[1].processAP (outAp1[1].processAP (r)) - r);
 }
 } // namespace colossus

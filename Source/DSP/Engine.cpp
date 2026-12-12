@@ -130,6 +130,7 @@ void Engine::controlTick() noexcept
 
     weight.updateControl (params, params.on (P::wOn) || macros.weight);
     thickness.updateControl (params, params.on (P::tOn) || braamActive || macros.thick);
+    loudness.setDryUsed (mixRamp.cur > 0.0f || mixRamp.target > 0.0f);
     loudness.updateControl (params, params.on (P::lOn) || macros.loud);
     width.updateControl (params, params.on (P::wdOn) || macros.width);
     impact.updateControl (params, params.on (P::imOn));
@@ -264,8 +265,10 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
         const int d = preMixLatency + (n - 1 - i);
         const float m = mixRamp.next();
         const float g = outGain.next();
-        L[i] = g * (dryL.read (d) + m * (L[i] - dryL.read (d)));
-        R[i] = g * (dryR.read (d) + m * (R[i] - dryR.read (d)));
+        float dl = dryL.read (d), dr = dryR.read (d);
+        loudness.alignDry (dl, dr);
+        L[i] = g * (dl + m * (L[i] - dl));
+        R[i] = g * (dr + m * (R[i] - dr));
     }
 
     // ---- output protection: oversampled soft clip + look-ahead limiter ---

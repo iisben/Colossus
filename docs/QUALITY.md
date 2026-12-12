@@ -12,7 +12,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 | 4 | Limiter | done |
 | 5 | Saturation, distortion | done |
 | 6 | Bass enhancement | done |
-| 7 | Multiband compression | open |
+| 7 | Multiband compression | done |
 | 8 | Stretch, freeze, grains | open |
 | 9 | Presets, full checks, files to listen to | open |
 
@@ -172,3 +172,33 @@ Wanted sound against everything else (dB, higher is cleaner; notes with five har
 | Triad under drums | | | | | wrong note | right note |
 
 A kick that sweeps through the bass note still moves the sub a little while it sounds. CPU: 0.3 % of one core (it was 0.1 %).
+
+## 7. Multiband and parallel compression
+
+What was wrong: the gain followed the waveform of low notes and distorted them, and with the plug-in's main Mix below
+100 % the dry sound cancelled the bands at the crossovers (a hole of up to 74 dB at 50 % mix).
+
+Now (`Source/DSP/Loudness/LevelDetector.h`): the level is averaged so that the ripple of a low note cancels, a separate
+quick average catches hits, the release is faster after short sounds than after long ones, the thresholds have soft
+corners, and the dry sound is turned in phase with the bands.
+
+Distortion of a held note (dB, lower is better), full depth:
+
+| | 41 Hz | 80 Hz | 200 Hz | 1 kHz |
+|---|---|---|---|---|
+| OTT before | -48 | -57 | -60 | -73 |
+| OTT now | -68 | -77 | -83 | -96 |
+| OTT at Time 20 %, before | -36 | -46 | -48 | -61 |
+| OTT at Time 20 %, now | -55 | -66 | -71 | -96 |
+| Parallel before | -54 | -60 | -68 | -81 |
+| Parallel now | -94 | -94 | -94 | -93 |
+| Weiss DS5, similar settings | -40 | -51 | -61 | -72 |
+
+| | Before | Now |
+|---|---|---|
+| Response at 50 % main Mix | hole of 74 dB at 2.6 kHz | flat within 0.1 dB |
+| Time to settle after a jump of 35 dB (60 Hz / 1 kHz / 6 kHz) | 54 / 32 / 18 ms | 28 / 20 / 16 ms |
+| Level range of a full mix (11.3 dB at the input) | 7.8 dB | 6.8 dB |
+
+The Weiss comparison is for scale only: the two have different curves and timing. CPU: less than 0.1 % more.
+Attacks on drums come through about 2 dB stronger than before.

@@ -531,3 +531,61 @@ TEST_CASE ("Bass enhancement: the sub sine stays with the bass note under drums"
     INFO ("sine " << s << " dB");
     CHECK (s > 5.0);   // the kick sweeps through the note itself
 }
+
+namespace
+{
+const ParamMap kLoud = with (kPlain, { { "m_size", 40.0f }, { "l_on", 1.0f }, { "l_mix", 100.0f } });
+} // namespace
+
+TEST_CASE ("Compression leaves a held bass note clean", "[quality][dynamics]")
+{
+    for (double f : { 41.2, 55.0, 82.4, 110.0 })
+    {
+        const auto in = sine (kFs, 3.0, f, 0.35f);
+        auto residue = [&] (const ParamMap& more) {
+            return residueDb (renderWith (with (kLoud, more), in, { kFs, 256 }), kFs, f, sec (1.5, kFs), sec (1.0, kFs));
+        };
+        const double normal = residue ({ { "l_ott_depth", 100.0f } });
+        const double fast = residue ({ { "l_ott_depth", 100.0f }, { "l_ott_time", 20.0f } });
+        const double parallel = residue ({ { "l_ny_amt", 100.0f } });
+        INFO (f << " Hz: OTT " << normal << " dB, OTT at time 20 % " << fast << " dB, parallel " << parallel << " dB");
+        CHECK (normal < -55.0);
+        CHECK (fast < -45.0);
+        CHECK (parallel < -70.0);
+    }
+}
+
+TEST_CASE ("Compression catches a sudden hit within 25 ms", "[quality][dynamics]")
+{
+    for (double f : { 60.0, 1000.0, 6000.0 })
+    {
+        auto in = sine (kFs, 3.0, f, 0.316f);
+        in.applyGain (0, sec (1.5, kFs), 0.0178f);
+        const auto out = renderWith (with (kLoud, { { "l_ott_depth", 100.0f } }), in, { kFs, 256 });
+        ColossusAudioProcessor p;
+        p.setRateAndBufferSizeDetails (kFs, 256);
+        p.prepareToPlay (kFs, 256);
+        const int at = sec (1.5, kFs) + p.getLatencySamples();
+        const double settled = toDb (peak (out, at + sec (0.8, kFs), sec (0.3, kFs)));
+        const double soon = toDb (peak (out, at + sec (0.030, kFs), sec (0.05, kFs)));
+        INFO (f << " Hz: settled " << settled << " dB, 30 ms after the hit " << soon << " dB");
+        CHECK (soon - settled < 1.0);
+    }
+}
+
+TEST_CASE ("Mixing LOUDNESS with the plug-in's dry sound leaves no hole", "[quality][dynamics]")
+{
+    // The bands turn the phase by a full circle in all: at each crossover the
+    // dry sound used to cancel the wet one.
+    const auto in = impulse (kFs, 2.0, 0.3f, 0.5);
+    for (float x1 : { 80.0f, 150.0f, 900.0f })
+    {
+        const auto out = renderWith (with (kLoud, { { "mix", 50.0f }, { "l_ott_x1", x1 }, { "l_ott_x2", 2500.0f } }), in, { kFs, 256 });
+        for (double f : { 0.5 * x1, (double) x1, 2.0 * x1, 1500.0, 2500.0, 4000.0 })
+        {
+            const double level = toDb (toneLevel (out, kFs, f, sec (0.4, kFs), sec (1.4, kFs)) / toneLevel (in, kFs, f, sec (0.4, kFs), sec (1.4, kFs)));
+            INFO ("crossover at " << x1 << " Hz: " << level << " dB at " << f << " Hz");
+            CHECK (std::abs (level) < 0.5);
+        }
+    }
+}
