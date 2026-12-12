@@ -71,5 +71,7 @@ private:
     dsp::Ramp scale, decay, damp, rLo, shim, inGain, excursion;
     dsp::PitchShifter shifters[4];
     int shimMode = 0;
+    dsp::Ramp dualAmt;                     // dual mode fades in / out (50 ms)
+    bool shimRun = false, dualRun = false; // restart idle shifters clean
 };
 } // namespace colossus

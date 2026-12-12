@@ -17,6 +17,7 @@ void ThicknessNL::prepare (double rate, int, int factor)
 {
     fs = rate;
     rampLen = kTick * std::max (1, factor);
+    typeStep = 1.0f / std::max (1.0f, 0.02f * (float) fs);
     for (int c = 0; c < 2; ++c)
     {
         satDc[c].prepare (fs, 8.0f);
@@ -49,8 +50,10 @@ void ThicknessNL::reset()
     {
         g[b].reset (g[b].target);
         sc[b].reset (sc[b].target);
+        scPrev[b].reset (scPrev[b].target);
         w[b].reset (w[b].target);
     }
+    snapTypes = true;
     air.reset (air.target);
     dist.reset (dist.target);
     drive.reset (drive.target);
@@ -90,14 +93,31 @@ void ThicknessNL::setParams (const ThicknessNLParams& p)
     bool anySat = false;
     for (int b = 0; b < 3; ++b)
     {
-        // Output scale: a band peaking at kSatRef keeps its peak level.
         const float gb = std::max (1.0f, p.satGain[b]);
-        const float ref = 0.5f * (std::abs (shape (p.satType[b], gb * kSatRef)) + std::abs (shape (p.satType[b], -gb * kSatRef)));
+        const int t = std::clamp (p.satType[b], 0, 2);
+        if (snapTypes)
+        {
+            type[b] = prevType[b] = t;
+            typeMix[b] = 1.0f;
+        }
+        else if (t != type[b] && typeMix[b] >= 1.0f)
+        {
+            // Curve change: crossfade from the curve in use (a change during
+            // a fade waits for it to finish).  The outgoing path keeps the
+            // scale it had; the incoming one starts at its own.
+            prevType[b] = type[b];
+            type[b] = t;
+            typeMix[b] = 0.0f;
+            scPrev[b].reset (sc[b].cur);
+            sc[b].reset (scaleFor (t, gb));
+        }
         g[b].set (gb, rampLen);
-        sc[b].set (kSatRef / std::max (1.0e-3f, ref), rampLen);
+        sc[b].set (scaleFor (type[b], gb), rampLen);
+        scPrev[b].set (scaleFor (prevType[b], gb), rampLen);
         w[b].set (p.satWeight[b], rampLen);
         anySat = anySat || p.satWeight[b] > 0.0f || w[b].cur > 0.0f;
     }
+    snapTypes = false;
     air.set (p.air, rampLen);
     dist.set (p.distAmt, rampLen);
     drive.set (p.distDrive, rampLen);
@@ -131,9 +151,16 @@ void ThicknessNL::setParams (const ThicknessNLParams& p)
     distOn = distNow;
 }
 
-float ThicknessNL::shape (int type, float u) noexcept
+// Output scale: a band peaking at kSatRef keeps its peak level.
+float ThicknessNL::scaleFor (int curve, float gain) noexcept
 {
-    switch (type)
+    const float ref = 0.5f * (std::abs (shape (curve, gain * kSatRef)) + std::abs (shape (curve, -gain * kSatRef)));
+    return kSatRef / std::max (1.0e-3f, ref);
+}
+
+float ThicknessNL::shape (int curve, float u) noexcept
+{
+    switch (curve)
     {
         case 0: return fastTanh (u);
         case 1: return (fastTanh (u + kTubeBias) - kTubeOff) * kTubeNorm;
@@ -149,11 +176,22 @@ float ThicknessNL::shape (int type, float u) noexcept
 
 void ThicknessNL::process (float* L, float* R, int n) noexcept
 {
+    // Band b's scaled curve, mid-crossfade between the old and new curve.
+    auto curve = [this] (int b, float u, float s, float sPrev) noexcept {
+        const float y = s * shape (type[b], u);
+        if (typeMix[b] >= 1.0f)
+            return y;
+        const float yp = sPrev * shape (prevType[b], u);
+        return yp + typeMix[b] * (y - yp);
+    };
     float* ch[2] = { L, R };
     for (int i = 0; i < n; ++i)
     {
         const float g0 = g[0].next(), g1 = g[1].next(), g2 = g[2].next();
         const float s0 = sc[0].next(), s1 = sc[1].next(), s2 = sc[2].next();
+        const float p0 = scPrev[0].next(), p1 = scPrev[1].next(), p2 = scPrev[2].next();
+        for (auto& m : typeMix)
+            m = std::min (1.0f, m + typeStep);
         const float w0 = w[0].next(), w1 = w[1].next(), w2 = w[2].next();
         const float a = air.next(), d = dist.next(), dr = drive.next();
         for (int c = 0; c < 2; ++c)
@@ -164,9 +202,9 @@ void ThicknessNL::process (float* L, float* R, int n) noexcept
                 float lo, rest, mid, hi;
                 xo1[c].process (x, lo, rest);
                 xo2[c].process (rest, mid, hi);
-                const float res = w0 * (s0 * shape (cur.satType[0], g0 * lo) - lo)
-                                  + w1 * (s1 * shape (cur.satType[1], g1 * mid) - mid)
-                                  + w2 * (s2 * shape (cur.satType[2], g2 * hi) - hi);
+                const float res = w0 * (curve (0, g0 * lo, s0, p0) - lo)
+                                  + w1 * (curve (1, g1 * mid, s1, p1) - mid)
+                                  + w2 * (curve (2, g2 * hi, s2, p2) - hi);
                 x += satDc[c].process (res);
             }
             if (airOn)

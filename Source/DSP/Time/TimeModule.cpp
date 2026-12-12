@@ -17,9 +17,9 @@ void TimeModule::prepare (double sampleRate)
     enable.prepare (fs, 30.0f);
     // Window orders: Small..Colossal = 2^11..2^15 at 48 kHz, scaled with rate;
     // MultiRes uses +1 (lows) and -2 (highs).
-    spec[0].prepare (fs, std::min (SpectralEngine::kMaxOrder, 16 + rateShift));
-    spec[1].prepare (fs, std::min (SpectralEngine::kMaxOrder, 15 + rateShift));
-    spec[2].prepare (fs, std::min (SpectralEngine::kMaxOrder, 13 + rateShift));
+    spec[0].prepare (fs, std::min (SpectralEngine::kMaxOrder, 16 + rateShift), 0.0f);
+    spec[1].prepare (fs, std::min (SpectralEngine::kMaxOrder, 15 + rateShift), 1.0f / 3.0f);
+    spec[2].prepare (fs, std::min (SpectralEngine::kMaxOrder, 13 + rateShift), 2.0f / 3.0f);
     grains.prepare (fs);
     res.prepare (fs);
     specFadeStep = 1.0f / (0.04f * (float) fs);

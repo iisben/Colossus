@@ -95,9 +95,9 @@ bool PresetManager::saveUser (const juce::String& rawName)
     juce::XmlElement xml ("ColossusPreset");
     xml.setAttribute ("name", name);
     xml.setAttribute ("version", 1);
-    xml.setAttribute ("userIR", apvts.state.getProperty ("userIR").toString());
+    xml.setAttribute ("userIR", history.stateProps().userIR());
     for (auto* p : apvts.processor.getParameters())
-        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p); rp != nullptr && ! UndoHistory::isSessionParameter (*p))
         {
             auto* e = xml.createNewChildElement ("PARAM");
             e->setAttribute ("id", rp->getParameterID());
@@ -105,7 +105,7 @@ bool PresetManager::saveUser (const juce::String& rawName)
         }
     if (! xml.writeTo (userFolder.getChildFile (name + kExtension)))
         return false;
-    apvts.state.setProperty ("presetName", name, nullptr);
+    history.stateProps().setPresetName (name);
     loaded = history.capture();
     hasLoaded = true;
     return true;
@@ -127,7 +127,7 @@ void PresetManager::step (int delta)
 
 juce::String PresetManager::currentName() const
 {
-    return apvts.state.getProperty ("presetName", "Init").toString();
+    return history.stateProps().presetName();
 }
 
 bool PresetManager::isModified() const

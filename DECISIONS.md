@@ -94,12 +94,12 @@
 - Module tests pin m_size = 40 (macro neutral).
 - Undo/redo = own gesture-level snapshot history (mouse down/up, wheel idle 400 ms, preset load, A/B), not APVTS UndoManager — host automation never floods it.
 - User presets: XML (.colossuspreset, plain values) in ~/Library/Audio/Presets/Benerator Audio/Colossus; missing params load as defaults.
-- Factory presets are C++ tables of plain values (unlisted = default), so they survive parameter additions and are testable; categories per spec, 48 presets.
+- Factory presets are C++ tables of plain values (unlisted = default), so they survive parameter additions and are testable; categories per spec, 48 presets at 1.0, 98 after the audit (see below).
 - Engine::reset applies macro offsets + Braam limits before snapping smoothers: presets/renders start at their effective values (no start-up glide).
 - Preset safety battery: tail deadline = 2 x decay from the reported tail ((tail - 1) / 2), floored at 0.5 s, capped 30 s, skipped for Freeze / decay > 20 s; runs 6-8 presets in parallel threads, one line per failure.
 - Realtime test counts allocations by replacing global operator new for the test binary (armed per thread around processBlock); plain malloc is not hooked (macOS malloc_logger is read-only), JUCE containers allocate through new.
 - Validation runs on the installed bundles (an AU is only visible to macOS once installed): validate.sh = install.sh, then pluginval 1.0.4 level 10 on VST3 + AU, then auval.
-- pluginval's AU "Current program is -1" warning is left as is: a single program is JUCE's default; exposing 48 host programs risks hosts calling setCurrentProgram over restored sessions. Presets live in our own browser.
+- pluginval's AU "Current program is -1" warning is left as is: a single program is JUCE's default; exposing 98 host programs risks hosts calling setCurrentProgram over restored sessions. Presets live in our own browser.
 - Standalone installs to ~/Applications (no admin rights); install only ever replaces Colossus' own bundles (rsync --delete scoped to the bundle).
 - CPU harness: 8 s of drums+pad per preset after 1 s warm-up, single thread, % = processing time / audio time; numbers in README/MANUAL are from an M4 Pro.
 - MANUAL's parameter reference is generated from ParamDefs.h (one table per module), so it matches the host-visible IDs, ranges and defaults.
@@ -121,3 +121,20 @@
 - Paint cost: the sky, the level columns' backdrop, the monument's stone (everything that depends only on the macros) and the stretched mist bands are cached images at device resolution (capped at 2x); a frame draws only what the signal moves (fissure, rays, range, mist, motes). Nothing repaints while the meters are unchanged (silence costs no CPU). Measured with CoreGraphics on an M4 Pro: about 1.7 ms per animated frame at 1x, 6-7 ms at 2x (was 12 / 31 ms before caching); a whole-window repaint about 6 ms.
 - Image draws with a global opacity and ARGB cross-fades were measured to be several times slower in CoreGraphics than opaque blits or mask fills, so the signal-driven light is drawn as small gradient fills and the mist as single-channel masks.
 - The plug-in identity is unchanged (company "Benerator Audio", codes Bnra / Clss, bundle id, preset folder): only the interface carries the "COLOSSUS 01 / iisben" branding, so existing sessions and presets keep loading.
+
+## Audit (after 1.0)
+
+- Non-finite host input becomes silence before it touches any state, and input is clamped to ±1000; one NaN used to live forever in the reverb / delay feedback and the soft clipper turned it into full-scale DC.
+- A NaN / Inf that still escapes a module mutes that chunk, clears all signal state (allocation-free Engine::resetDsp) and fades back in over 10 ms; resets are rate-limited (0.25 s) so a pathological setting cannot become a CPU storm.
+- ParamEngine sanitises every raw value (non-finite → default, then clamp to range) and ignores non-finite macro / mod offsets — hosts and automation can send anything.
+- Bypass and oversampling are session parameters: presets, A/B and undo neither store nor recall them (a preset load used to un-bypass the plug-in or change latency mid-session).
+- Preset name, user IR path and editor scale live in StateProps (one lock, written into the tree at save time), not as APVTS state properties touched from several threads.
+- setStateInformation builds the session's impulse before it returns: a reopened session used to play through the previous IR until a background load finished. A user IR that cannot be loaded shows "(not found)" instead of failing silently.
+- Synced LFOs follow the host's ppq position while the transport runs (free-running when stopped), so loops, jumps and offline bounces stay on the grid.
+- Every switch that used to step crossfades instead: saturation curve (20 ms per band), shimmer forward / reverse (20 ms smoothstep), dual shimmer (50 ms), psycho-bass device, rotary on / off (30 ms), Velvet sequence regeneration (waits for the previous fade so a gliding length steps through complete fades). A switch that arrives mid-fade waits for the fade to finish.
+- Modules and voices that re-engage start from clean state (no audio from before they were switched off), and IMPACT keeps its level history current while idle so engaging it mid-passage cannot fire a false hit. Its hit counter saturates (it overflowed after ~3 h at 192 kHz).
+- SpectralEngine: one shared Hann table, band weights computed only inside the blur zones, frame work spread over H/8 sub-steps with a per-engine stagger (0, 1/3, 2/3): worst block 0.21 ms at 48 kHz / 64 and 0.38 ms at 192 kHz / 256 (budget 1.33 ms).
+- Convolution: a new kernel warms in a spare slot for one block before its crossfade (no cold-start click); kernels built for another sample rate are rejected; a pending kernel is only picked up when a retire slot is free, so the audio thread never frees memory.
+- PitchShifter splice search step scales with the rate (2 samples at 44.1 / 48 kHz, 8 at 192 kHz), so a restart costs the same at every rate.
+- The root-note field understands note names ("C3", "F#2", "Bb0"; middle C = 60 = C3).
+- 50 presets added (4–6 per category): designed for real sessions (send returns, tempo-locked movement, mono-safe low end, transient-driven hits), then checked in a measurement lab (Tests/PresetLabTests.cpp, hidden [.presetlab]) against the ranges of the 1.0 library: loudness change, limiter reduction, mono loss, correlation (overall and < 100 Hz), seven-band tonal change, RT60, tail, direct-to-reverb ratio, movement and CPU; also on every other source material for robustness. Tuned in three passes.

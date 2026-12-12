@@ -35,6 +35,7 @@ void ThicknessModule::prepare (double sampleRate)
     ensPostA.set (7500.0f, 0.7071f, fs);
     ensPostB.set (7500.0f, 0.7071f, fs);
     ensTriA = onePoleCoeff (1.0f / (kTwoPi * 3.0f), fs);
+    ensModeA = 1.0f - onePoleCoeff (0.05f, fs / (double) kTick);
     for (auto& u : uni)
         u.prepare (fs, 40.0f);
     for (int k = 0; k < 4; ++k)
@@ -88,8 +89,12 @@ void ThicknessModule::reset()
     resetLayers();
     for (auto* r : { &dblAmt, &ensAmt, &ensDepth, &ensCenter, &uniAmt, &mix })
         r->reset (r->target);
-    for (auto& r : uniGain)
-        r.reset (r.target);
+    for (auto* r : { &uniNorm })
+        r->reset (r->target);
+    for (int v = 0; v < kMaxVoices; ++v)
+        for (auto* r : { &uniGain[v], &uniPanL[v], &uniPanR[v] })
+            r->reset (r->target);
+    settle = true;
     for (auto& r : octAmt)
         r.reset (r.target);
 }
@@ -110,19 +115,34 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
 
     // Ensemble.
     const auto& em = kEnsModes[std::clamp (pe.choice (P::tEnsMode), 0, 3)];
+    const float ma = settle ? 1.0f : ensModeA;
+    ensRateS += ma * (em.rateHz - ensRateS);
+    ensDepthMsS += ma * (em.depthMs - ensDepthMsS);
+    ensCentreMsS += ma * (em.centreMs - ensCentreMsS);
     const float depthScale = 0.4f + 1.2f * pe.get (P::tEnsDepth) * 0.01f;
-    ensInc = em.rateHz / (float) fs;
-    ensDepth.set (msToSamples (em.depthMs * depthScale, fs), kTick);
-    ensCenter.set (msToSamples (em.centreMs, fs), kTick);
+    ensInc = ensRateS / (float) fs;
+    ensDepth.set (msToSamples (ensDepthMsS * depthScale, fs), kTick);
+    ensCenter.set (msToSamples (ensCentreMsS, fs), kTick);
     ensAmt.set (pe.get (P::tEnsAmt) * 0.01f * 0.8f, kTick);
 
     // Unison: detune spread -d..+d, voices alternately left / right.
     const int V = std::clamp ((int) std::lround (pe.get (P::tUniVoices)), 2, kMaxVoices);
     const float det = pe.get (P::tUniDetune), spread = pe.get (P::tUniSpread) * 0.01f;
+    const int fade = (int) (0.02 * fs);
+    auto glide = [this, fade] (Ramp& r, float t) {
+        if (settle)
+            r.reset (t);
+        else if (t != r.target)
+            r.set (t, fade);
+    };
     for (int v = 0; v < kMaxVoices; ++v)
     {
         const bool on = v < V;
-        uniGain[v].set (on ? 1.0f : 0.0f, kTick);
+        // A voice that comes back starts from silence, not from the audio it
+        // held when it was switched off.
+        if (on && uniGain[v].cur <= 0.0f && uniGain[v].target <= 0.0f)
+            uni[v].reset();
+        glide (uniGain[v], on ? 1.0f : 0.0f);
         if (! on)
             continue;
         const float pos = 2.0f * (float) v / (float) (V - 1) - 1.0f;
@@ -131,10 +151,10 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
         uni[v].setOffsetMs (3.0f + 2.1f * (float) v);
         const float side = (v % 2 == 0) ? -1.0f : 1.0f;
         const float pan = spread * side * (1.0f - (float) (v / 2) * 2.0f / (float) V);
-        uniL[v] = std::sqrt (0.5f * (1.0f - pan));
-        uniR[v] = std::sqrt (0.5f * (1.0f + pan));
+        glide (uniPanL[v], std::sqrt (0.5f * (1.0f - pan)));
+        glide (uniPanR[v], std::sqrt (0.5f * (1.0f + pan)));
     }
-    uniNorm = 1.0f / std::sqrt ((float) V);
+    glide (uniNorm, 1.0f / std::sqrt ((float) V));
     uniAmt.set (pe.get (P::tUniAmt) * 0.01f, kTick);
 
     // Octave layers.
@@ -171,6 +191,7 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
         dShelfF = shF;
     }
     mix.set (pe.get (P::tMix) * 0.01f, kTick);
+    settle = false;
 }
 
 void ThicknessModule::process (float* L, float* R, int n) noexcept
@@ -222,6 +243,8 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
         {
             oct[k].reset();
             octFilt[k].reset();
+            if (k < 2)
+                octDc[k].reset();
             octRun[k] = true;
         }
 
@@ -252,7 +275,7 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
             yr += ea * (b - 0.4f * a);
         }
 
-        const float ua = uniAmt.next() * uniNorm;
+        const float ua = uniAmt.next() * uniNorm.next();
         if (uniRun)
         {
             float ul = 0.0f, ur = 0.0f;
@@ -262,8 +285,8 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
                 if (gv <= 0.0f)
                     continue;
                 const float y = gv * uni[v].process (m);
-                ul += uniL[v] * y;
-                ur += uniR[v] * y;
+                ul += uniPanL[v].next() * y;
+                ur += uniPanR[v].next() * y;
             }
             yl += ua * ul;
             yr += ua * ur;

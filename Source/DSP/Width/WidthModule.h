@@ -25,9 +25,15 @@ public:
     void process (float* L, float* R, int n, const AnalysisView& an) noexcept;
 
 private:
+    void resetState() noexcept;
+
     double fs = 48000.0;
     dsp::Enabler enable;
+    bool wasIdle = true;
     dsp::Ramp mix, midGain, sideGain, width, loW, hiW, haasAmt, decorAmt;
+    // Switch fades (set only when the switch changes, so they land exactly):
+    // mono input, classic Haas, decorrelator engine (0 velvet .. 1 all-pass).
+    dsp::Ramp monoAmt, classicAmt, typeFade;
     dsp::SVF xover;
     dsp::DelayLine midLine, rightLine;
     dsp::SVF haasHP, decorHP;
@@ -35,8 +41,7 @@ private:
     VelvetDecorrelator velvet;
     AllpassDecorrelator allpass;
     float haasMs = 12.0f, haasDetune = 0.0f, lfoPhase = 0.0f, lfoInc = 0.0f, protect = 0.7f, guard = 0.0f, guardRel = 0.0f;
-    bool monoIn = false, classicHaas = false, useVelvet = true;
-    int seed = -1, type = -1;
+    int seed = -1, apSeed = -1, type = -1;
     float vndLen = -1.0f, designedX = -1.0f;
 };
 } // namespace colossus

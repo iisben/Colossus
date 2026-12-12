@@ -22,6 +22,7 @@ struct ThicknessNLParams
 //    louder material squashed, like driving a real stage and trimming its
 //    output).  w = 0 is exactly transparent.  Curves: tape (tanh), tube
 //    (biased tanh, even harmonics), hard (cubic knee to a hard ceiling);
+//    a curve change crossfades the old and new curve over 20 ms;
 //  * exciter (Aphex-style): high-passed side-chain -> envelope-normalised
 //    2nd + 3rd harmonic generator -> high-pass -> blended in as "Air";
 //  * parallel distortion: driven, biased tanh -> DC block -> tone low-pass,
@@ -37,7 +38,8 @@ public:
     void process (float* L, float* R, int n) noexcept;
 
 private:
-    static float shape (int type, float u) noexcept;
+    static float shape (int curve, float u) noexcept;
+    static float scaleFor (int type, float gain) noexcept;
 
     double fs = 192000.0;
     int rampLen = 128;
@@ -47,7 +49,9 @@ private:
     dsp::EnvFollower exEnv[2], envIn[2], envDist[2];
     ThicknessNLParams cur;
     float dX1 = -1.0f, dX2 = -1.0f, dAirF = -1.0f, dTone = -1.0f;
-    dsp::Ramp g[3], sc[3], w[3], air, dist, drive;
-    bool satOn = false, airOn = false, distOn = false;
+    dsp::Ramp g[3], sc[3], scPrev[3], w[3], air, dist, drive;
+    int type[3] { 0, 1, 0 }, prevType[3] { 0, 1, 0 };   // curve now / curve fading out
+    float typeMix[3] { 1.0f, 1.0f, 1.0f }, typeStep = 1.0f / 3840.0f;
+    bool satOn = false, airOn = false, distOn = false, snapTypes = true;
 };
 } // namespace colossus

@@ -43,30 +43,42 @@ public:
     void setStateInformation (const void*, int) override;
 
     juce::AudioProcessorValueTreeState apvts;
-    colossus::UndoHistory history { apvts };
+    colossus::StateProps props;   // preset name, user impulse, editor scale
+    colossus::UndoHistory history { apvts, props };
     colossus::PresetManager presets { apvts, history };
     colossus::Meters meters;
     // Effective (macro + modulation) parameter values, for the UI and tests.
     const colossus::ParamEngine& getParamEngine() const noexcept { return paramEngine; }
 
-    // Convolution impulse: a user file (WAV / AIFF) selects "User".  The path
-    // is stored in the plug-in state.  Message thread.
+    // Convolution impulse: a user file (WAV / AIFF / FLAC) selects "User".  The
+    // path is stored in the plug-in state.  Message thread.  The name carries
+    // "(not found)" when the file could not be loaded (e.g. a session opened
+    // on another machine), instead of a silently empty convolution.
     void setUserImpulse (const juce::File& file);
     juce::String getUserImpulseName() const;
 
 private:
     void runEngine (juce::AudioBuffer<float>&, bool bypassed);
     void timerCallback() override;
-    // Builds the selected IR kernel (synchronously at prepare time, else on
-    // the loader thread) and hands it to the convolution engine.
-    void loadImpulse (bool synchronous);
+    // Builds the selected IR kernel and hands it to the convolution engine:
+    //   install    - audio stopped (prepareToPlay): build and install directly;
+    //   now        - build on the calling thread, hand over lock-free (state recall);
+    //   background - build on the loader thread (UI / automation changes).
+    enum class IrLoad { install, now, background };
+    void loadImpulse (IrLoad how);
+    bool impulseChanged();
 
     colossus::ParamEngine paramEngine;
     colossus::Engine engine { paramEngine, meters };
 
-    double preparedRate = 0.0;
+    std::atomic<double> preparedRate { 0.0 };
+    // IR bookkeeping, shared by the message thread (timer, state recall) and
+    // the loader thread; never touched by the audio thread.
+    juce::CriticalSection irLock;
     int loadedIr = -1;
     juce::String loadedUserPath;
+    juce::uint32 irGeneration = 0;   // a newer request supersedes older builds
+    std::atomic<bool> userIrFailed { false };
     // Declared last: destroyed first, so no loader job outlives the engine.
     juce::ThreadPool irLoader { juce::ThreadPoolOptions {}.withThreadName ("Colossus IR loader").withNumberOfThreads (1) };
 

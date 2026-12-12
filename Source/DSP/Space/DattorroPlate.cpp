@@ -53,6 +53,8 @@ void DattorroPlate::reset()
         s.reset();
     shifters[1].setPhase (0.31f);
     shifters[3].setPhase (0.67f);
+    shimRun = dualRun = false;
+    dualAmt.reset (dualAmt.target);
     bandwidth.reset();
     lfoPhase = 0.0f;
     for (auto* r : { &scale, &decay, &damp, &rLo, &shim, &inGain, &excursion })
@@ -98,6 +100,9 @@ void DattorroPlate::setControl (const PlateControl& c)
 
     shim.set (clamp01 (c.shimmer), kTick);
     shimMode = c.shimMode;
+    const float dualT = c.shimMode == 1 ? 1.0f : 0.0f;
+    if (dualT != dualAmt.target)
+        dualAmt.set (dualT, (int) (0.05 * fs));
     for (int s = 0; s < 4; ++s)
     {
         shifters[s].setReverse (c.shimMode == 2);
@@ -124,6 +129,28 @@ void DattorroPlate::process (const float* xL, const float* xR, float* outL, floa
             lfoPhase -= 1.0f;
         const float lfo[2] = { std::sin (kTwoPi * lfoPhase), std::cos (kTwoPi * lfoPhase) };
         const float sh = shim.next();
+        const float du = dualAmt.next();
+        if (sh > 1.0e-4f)
+        {
+            if (! shimRun)
+            {
+                shifters[0].reset();
+                shifters[1].reset();
+                shifters[1].setPhase (0.31f);
+                shimRun = true;
+            }
+            if (du > 0.0f && ! dualRun)
+            {
+                shifters[2].reset();
+                shifters[3].reset();
+                shifters[3].setPhase (0.67f);
+                dualRun = true;
+            }
+            else if (du <= 0.0f)
+                dualRun = false;
+        }
+        else
+            shimRun = dualRun = false;
 
         float halfOut[2];
         for (int h = 0; h < 2; ++h)
@@ -146,8 +173,8 @@ void DattorroPlate::process (const float* xL, const float* xR, float* outL, floa
             if (sh > 1.0e-4f)
             {
                 float p = shifters[h].process (f);
-                if (shimMode == 1)
-                    p = 0.5f * (p + shifters[h + 2].process (f));
+                if (du > 0.0f)
+                    p += 0.5f * du * (shifters[h + 2].process (f) - p);
                 f += 0.98f * sh * (p - f);
             }
             feedback[h] = f;

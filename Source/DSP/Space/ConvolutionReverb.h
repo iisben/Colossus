@@ -21,10 +21,12 @@ namespace colossus
 //    the host slices its buffers.
 //  * Kernels (IR spectra) are built off the audio thread (resampled to the
 //    processing rate, truncated to 12 s, energy-normalised so white noise
-//    keeps its power) and handed over lock-free (atomic exchange); a new
-//    kernel is cross-faded in over 50 ms (its whole tail sum is computed once,
-//    at pick-up); retired kernels are deleted on the message thread
-//    (collectGarbage) — the audio thread never frees memory in normal use.
+//    keeps its power) and handed over lock-free (atomic exchange).  A new
+//    kernel first "warms" for one block: its tail sum is spread over that
+//    block like the running one (no burst of up to ~1100 partitions in a
+//    single callback), then it is cross-faded in over 50 ms.  Retired kernels
+//    are deleted on the message thread (collectGarbage) — the audio thread
+//    never frees memory in normal use.
 class ConvolutionReverb
 {
 public:
@@ -67,6 +69,7 @@ private:
     void accumulate (Slot& s, int upTo) noexcept;
     void finishBlock (Slot& s) noexcept;
     void retire (Kernel* k) noexcept;
+    bool canRetire() const noexcept;
 
     double fs = 48000.0;
     int B = 512, N = 1024, bins = 513, Pmax = 1;
@@ -76,7 +79,7 @@ private:
     std::vector<float> inBuf[2], prevIn[2], work;
     int fill = 0;
 
-    Slot cur, old;
+    Slot cur, old, warm;   // warm: picked up, tail sum in progress, not audible yet
     float xf = 1.0f, xfStep = 0.0f;
     Kernel* parked[4] {};                    // waiting for the retired slot
     std::atomic<Kernel*> pending { nullptr }, retired { nullptr };

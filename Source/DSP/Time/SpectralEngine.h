@@ -16,18 +16,22 @@ namespace colossus
 // The magnitude is the mean of the L and R power spectra, so side-only
 // content is kept.  Real-time safety: the work for one frame is split into 6
 // steps (2 forward FFTs, spectral processing, 2 inverse FFTs, overlap-add)
-// that run on successive process() calls (at most one per call; calls carry
-// <= 32 samples), so a big frame never lands in a single control tick.  The
-// smallest hop (N = 1024 -> H = 256 = 8 calls) leaves room for all 6.  The
-// output is placed one hop after the frame, so the texture's (unreported,
-// wet-only) delay is N + H samples.
+// spaced H / 8 samples apart (at most one per process() call; calls carry
+// <= 32 samples), so a frame's work is spread over its whole hop and over
+// many host callbacks, however large the host block.  The output is placed
+// one hop after the frame (the last step runs at 5H/8), so the texture's
+// (unreported, wet-only) delay is N + H samples.
 class SpectralEngine
 {
 public:
     static constexpr int kMinOrder = 10, kMaxOrder = 16;
 
-    void prepare (double fs, int maxOrder);
+    // stagger (0..1): delays this engine's step schedule by a fraction of a
+    // step gap, so engines sharing a hop do not do their heavy steps in the
+    // same callback.
+    void prepare (double fs, int maxOrder, float stagger = 0.0f);
     void setOrder (int newOrder) noexcept;   // takes effect immediately; call reset() after
+    // reset() clears only the state of the current order, so it costs O(N).
     int getOrder() const noexcept { return order; }
     void reset() noexcept;
     // Pass band (power-complementary 1/3-octave edges); <= 0 means open.
@@ -43,6 +47,9 @@ private:
 
     double fs = 48000.0;
     int maxOrder = 13, order = 13, N = 8192, H = 2048;
+    int wShift = 0;   // the Hann table is built once for 2^maxOrder; order o reads every 2^(maxOrder-o)th point
+    int stepGap = 256, stepOffset = 0;
+    float staggerFrac = 0.0f;
     std::vector<std::unique_ptr<juce::dsp::FFT>> ffts;
     std::vector<float> ringL, ringR, window, work, workR, avg, held, frozen, bandW, olaL, olaR;
     int mask = 0;

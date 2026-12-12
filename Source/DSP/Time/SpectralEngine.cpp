@@ -29,9 +29,10 @@ const std::array<float, 2 * kPhases>& phaseTable()
 constexpr float kNorm = 1.0f / 0.75f;
 } // namespace
 
-void SpectralEngine::prepare (double sampleRate, int maxOrd)
+void SpectralEngine::prepare (double sampleRate, int maxOrd, float stagger)
 {
     fs = sampleRate;
+    staggerFrac = clamp01 (stagger);
     maxOrder = std::clamp (maxOrd, kMinOrder, kMaxOrder);
     ffts.clear();
     for (int o = 0; o <= maxOrder; ++o)
@@ -39,7 +40,12 @@ void SpectralEngine::prepare (double sampleRate, int maxOrd)
     const int maxN = 1 << maxOrder;
     for (auto* v : { &ringL, &ringR, &olaL, &olaR, &work, &workR })
         v->assign ((size_t) (2 * maxN), 0.0f);
+    // Hann window for the largest order; smaller orders decimate it exactly
+    // (w_o[j] = w_max[j << (maxOrder - o)]), so changing the window size never
+    // recomputes a table on the audio thread.
     window.assign ((size_t) maxN, 0.0f);
+    for (int i = 0; i < maxN; ++i)
+        window[(size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPiD * (double) i / (double) maxN));
     avg.assign ((size_t) (maxN / 2 + 1), 0.0f);
     held.assign ((size_t) (maxN / 2 + 1), 0.0f);
     frozen.assign ((size_t) (maxN / 2 + 1), 0.0f);
@@ -56,17 +62,23 @@ void SpectralEngine::setOrder (int newOrder) noexcept
     N = 1 << order;
     H = N / 4;
     mask = 2 * N - 1;
-    for (int i = 0; i < N; ++i)
-        window[(size_t) i] = 0.5f - 0.5f * std::cos (kTwoPi * (float) i / (float) N);
+    wShift = maxOrder - order;
+    stepGap = std::max (1, H / 8);
+    stepOffset = (int) (staggerFrac * (float) stepGap * 0.9f);
     updateBandWeights();
     setControl (sustain, freezeTarget, spread);
 }
 
 void SpectralEngine::reset() noexcept
 {
-    for (auto* v : { &ringL, &ringR, &olaL, &olaR, &avg, &held })
-        std::fill (v->begin(), v->end(), 0.0f);
-    std::fill (frozen.begin(), frozen.end(), 0.0f);
+    // Only the current order's region is ever read (ring / OLA indices are
+    // masked with 2N - 1, spectra use N / 2 + 1 bins); setOrder() is always
+    // followed by reset(), so a larger order starts from a cleared region.
+    const auto ringLen = (size_t) (2 * N), bins = (size_t) (N / 2 + 1);
+    for (auto* v : { &ringL, &ringR, &olaL, &olaR })
+        std::fill_n (v->begin(), ringLen, 0.0f);
+    for (auto* v : { &avg, &held, &frozen })
+        std::fill_n (v->begin(), bins, 0.0f);
     t = frameT = 0;
     step = 0;
     freezeAmt = 0.0f;
@@ -85,17 +97,37 @@ void SpectralEngine::setBand (float lo, float hi) noexcept
 
 void SpectralEngine::updateBandWeights() noexcept
 {
-    for (int k = 0; k <= N / 2; ++k)
+    // Power-complementary edges spanning 1/3 octave around each corner.  The
+    // weight is exactly 0 or 1 outside the two transition zones, so the
+    // transcendental maths only runs on the few bins inside them (this is
+    // called on the audio thread when the window or mode changes).
+    const int half = N / 2;
+    const float binHz = (float) fs / (float) N;
+    const float edge = std::exp2 (1.0f / 6.0f);
+    auto freq = [&] (int k) { return std::max (1.0f, (float) k * (float) fs / (float) N); };
+    auto zone = [&] (float corner, int& k0, int& k1) {
+        k0 = std::clamp ((int) std::floor (corner / edge / binHz) - 1, 0, half);
+        k1 = std::clamp ((int) std::ceil (corner * edge / binHz) + 1, 0, half);
+    };
+
+    std::fill_n (bandW.begin(), half + 1, kNorm);
+    if (loHz > 0.0f)
     {
-        const float f = std::max (1.0f, (float) k * (float) fs / (float) N);
-        float w = (k == 0 || k == N / 2) ? 0.0f : 1.0f;
-        // Power-complementary edges spanning 1/3 octave around each corner.
-        if (loHz > 0.0f)
-            w *= std::sin (0.5f * kPi * clamp01 ((std::log2 (f / loHz) + 1.0f / 6.0f) * 3.0f));
-        if (hiHz > 0.0f)
-            w *= std::cos (0.5f * kPi * clamp01 ((std::log2 (f / hiHz) + 1.0f / 6.0f) * 3.0f));
-        bandW[(size_t) k] = w * kNorm;
+        int k0 = 0, k1 = 0;
+        zone (loHz, k0, k1);
+        std::fill_n (bandW.begin(), k0, 0.0f);
+        for (int k = k0; k <= k1; ++k)
+            bandW[(size_t) k] *= std::sin (0.5f * kPi * clamp01 ((std::log2 (freq (k) / loHz) + 1.0f / 6.0f) * 3.0f));
     }
+    if (hiHz > 0.0f)
+    {
+        int k0 = 0, k1 = 0;
+        zone (hiHz, k0, k1);
+        for (int k = k0; k <= k1; ++k)
+            bandW[(size_t) k] *= std::cos (0.5f * kPi * clamp01 ((std::log2 (freq (k) / hiHz) + 1.0f / 6.0f) * 3.0f));
+        std::fill (bandW.begin() + k1 + 1, bandW.begin() + half + 1, 0.0f);
+    }
+    bandW[0] = bandW[(size_t) half] = 0.0f;
 }
 
 void SpectralEngine::setControl (float sustainSeconds, bool freeze, float stereoSpread) noexcept
@@ -130,7 +162,9 @@ void SpectralEngine::process (const float* inL, const float* inR, float* outL, f
             step = 1;
         }
     }
-    if (step > 0)
+    // Step s of the current frame runs (s - 1) gaps (+ this engine's stagger)
+    // after the frame boundary.
+    if (step > 0 && t - frameT >= (int64_t) (step - 1) * stepGap + stepOffset)
         runStep();
 }
 
@@ -147,7 +181,7 @@ void SpectralEngine::runStep() noexcept
             auto& ring = step == 1 ? ringL : ringR;
             auto& buf = step == 1 ? work : workR;
             for (int j = 0; j < N; ++j)
-                buf[(size_t) j] = ring[(size_t) ((start + j) & mask)] * window[(size_t) j];
+                buf[(size_t) j] = ring[(size_t) ((start + j) & mask)] * window[(size_t) j << wShift];
             std::fill (buf.begin() + N, buf.begin() + 2 * N, 0.0f);
             fft.performRealOnlyForwardTransform (buf.data(), true);
             ++step;
@@ -203,7 +237,7 @@ void SpectralEngine::runStep() noexcept
             for (int j = 0; j < N; ++j)
             {
                 const auto o = (size_t) ((base + j) & mask);
-                const float w = window[(size_t) j];
+                const float w = window[(size_t) j << wShift];
                 olaL[o] += w * work[(size_t) j];
                 olaR[o] += w * workR[(size_t) j];
             }

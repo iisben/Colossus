@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace colossus::dsp
@@ -21,6 +22,28 @@ inline float gainToDb (float g, float floorDb = -144.0f) noexcept { return g > 1
 inline float msToSamples (float ms, double fs) noexcept { return ms * 0.001f * (float) fs; }
 inline float clamp01 (float x) noexcept { return std::min (1.0f, std::max (0.0f, x)); }
 inline float lerp (float a, float b, float t) noexcept { return a + (b - a) * t; }
+
+// Bit-level finiteness test (NaN / +-Inf have an all-ones exponent).  Robust even
+// if the build ever enables -ffinite-math-only, where std::isfinite may fold to true.
+inline bool isFinite (float x) noexcept
+{
+    std::uint32_t b;
+    std::memcpy (&b, &x, sizeof b);
+    return (b & 0x7f800000u) != 0x7f800000u;
+}
+
+// True when every sample of the block is finite (branch-free scan).
+inline bool allFinite (const float* x, int n) noexcept
+{
+    std::uint32_t bad = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        std::uint32_t b;
+        std::memcpy (&b, x + i, sizeof b);
+        bad |= (std::uint32_t) ((b & 0x7f800000u) == 0x7f800000u);
+    }
+    return bad == 0;
+}
 
 // Coefficient for a one-pole smoother reaching ~63 % in `seconds`.
 inline float onePoleCoeff (float seconds, double fs) noexcept

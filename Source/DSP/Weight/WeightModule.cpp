@@ -4,6 +4,12 @@ namespace colossus
 {
 using namespace dsp;
 
+namespace
+{
+// Psycho-bass level per device (Full-wave | Half-wave | Chebyshev | Multiplier).
+constexpr float kTypeGain[4] = { 2.0f, 3.0f, 0.8f, 3.5f };
+} // namespace
+
 // ------------------------------------------------------------ BassTracker
 void BassTracker::prepare (double fs)
 {
@@ -89,8 +95,10 @@ void WeightModule::reset()
         contourLo[c].reset();
         contourHi[c].reset();
     }
-    for (auto* r : { &pbGain, &subGain, &sineGain, &mix })
+    for (auto* r : { &pbGain, &subGain, &sineGain, &mix, &pbFade, &octFade })
         r->reset (r->target);
+    pbPrev = pbType;
+    settle = true;
 }
 
 void WeightModule::updateControl (const ParamEngine& pe, bool engaged)
@@ -100,7 +108,21 @@ void WeightModule::updateControl (const ParamEngine& pe, bool engaged)
     // Psychoacoustic bass.
     const float f = pe.get (P::wPbFreq);
     const float ch = pe.get (P::wPbChar) * 0.01f;
-    pbType = pe.choice (P::wPbType);
+    const int wantType = std::clamp (pe.choice (P::wPbType), 0, 3);
+    if (settle)
+    {
+        pbType = pbPrev = wantType;
+        pbFade.reset (1.0f);
+    }
+    else if (wantType != pbType && pbFade.cur >= 1.0f)   // a switch during a fade waits for it
+    {
+        pbPrev = pbType;
+        pbType = wantType;
+        if (pbType == 3)
+            fbY = 0.0f;
+        pbFade.reset (0.0f);
+        pbFade.set (1.0f, (int) (0.02 * fs));
+    }
     if (std::abs (f - dPbFreq) > 0.05f || std::abs (ch - dPbChar) > 1.0e-3f)
     {
         pbIso.set (f, fs);
@@ -114,8 +136,7 @@ void WeightModule::updateControl (const ParamEngine& pe, bool engaged)
         dPbFreq = f;
         dPbChar = ch;
     }
-    constexpr float typeGain[4] = { 2.0f, 3.0f, 0.8f, 3.5f };
-    pbGain.set (pe.get (P::wPbAmt) * 0.01f * typeGain[std::clamp (pbType, 0, 3)], kTick);
+    pbGain.set (pe.get (P::wPbAmt) * 0.01f, kTick);
 
     // Tracking filter, sub-octave smoothing filter and PLL group-delay offset.
     const float range = pe.get (P::wSubRange);
@@ -128,7 +149,11 @@ void WeightModule::updateControl (const ParamEngine& pe, bool engaged)
     }
     subGain.set (pe.get (P::wSubAmt) * 0.01f * 1.57f, kTick);
     sineGain.set (pe.get (P::wSineAmt) * 0.01f, kTick);
-    sineOct = pe.choice (P::wSineOct);
+    const float octT = pe.choice (P::wSineOct) == 1 ? 1.0f : 0.0f;
+    if (settle)
+        octFade.reset (octT);
+    else if (octT != octFade.target)
+        octFade.set (octT, (int) (0.02 * fs));
 
     // Static low shelf.
     const float sh = pe.get (P::wShelf), shF = pe.get (P::wShelfFreq);
@@ -155,11 +180,12 @@ void WeightModule::updateControl (const ParamEngine& pe, bool engaged)
         dBoost = boost;
     }
     mix.set (pe.get (P::wMix) * 0.01f, kTick);
+    settle = false;
 }
 
-float WeightModule::nld (float b, float env) noexcept
+float WeightModule::nld (int type, float b, float env) noexcept
 {
-    switch (pbType)
+    switch (type)
     {
         case 0: return std::abs (b);           // full-wave: even harmonics
         case 1: return std::max (b, 0.0f);     // half-wave: even + fundamental
@@ -210,7 +236,13 @@ void WeightModule::process (float* L, float* R, int n) noexcept
         {
             const float b = pbIso.lp (m);
             const float env = pbEnv.process (b);
-            const float h = nld (b, env);
+            float h = kTypeGain[pbType] * nld (pbType, b, env);
+            const float fd = pbFade.next();
+            if (fd < 1.0f)
+            {
+                const float hp = kTypeGain[pbPrev] * nld (pbPrev, b, env);
+                h = hp + fd * (h - hp);
+            }
             add += pg * pbLP.processLP (pbHP.hp (h));
         }
 
@@ -238,6 +270,7 @@ void WeightModule::process (float* L, float* R, int n) noexcept
             add += sg * subLP.lp (t * flip);
 
             const bool tracking = tracker.tracking();
+            const float of = octFade.next();
             sineGate = (tracking ? 1.0f : 0.0f) + gateA * (sineGate - (tracking ? 1.0f : 0.0f));
             if (tracking || sineGate > 1.0e-4f)
             {
@@ -247,8 +280,19 @@ void WeightModule::process (float* L, float* R, int n) noexcept
                     phase -= std::floor (phase);
                     octBit ^= 1;
                 }
-                const float ph = sineOct == 1 ? 0.5f * (phase + (float) octBit) : phase;
-                add += ng * sineGate * sineEnv.process (t) * std::sin (kTwoPi * ph);
+                // Fundamental / octave-below sines, cross-faded on a switch
+                // (the octave sine's phase differs, so a hard switch clicked).
+                float sv;
+                if (of <= 0.0f)
+                    sv = std::sin (kTwoPi * phase);
+                else if (of >= 1.0f)
+                    sv = std::sin (kTwoPi * 0.5f * (phase + (float) octBit));
+                else
+                {
+                    const float s0 = std::sin (kTwoPi * phase);
+                    sv = s0 + of * (std::sin (kTwoPi * 0.5f * (phase + (float) octBit)) - s0);
+                }
+                add += ng * sineGate * sineEnv.process (t) * sv;
             }
         }
 

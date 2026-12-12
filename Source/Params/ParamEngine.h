@@ -4,6 +4,7 @@
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "ParamDefs.h"
+#include "DSP/Common/DSPCommon.h"
 
 namespace colossus
 {
@@ -31,7 +32,14 @@ public:
     bool on (P p) const noexcept { return eff[(size_t) idx (p)] >= 0.5f; }
     int choice (P p) const noexcept { return (int) eff[(size_t) idx (p)]; }
     float normalised (P p) const noexcept { return curN[(size_t) idx (p)]; }
-    float base (P p) const noexcept { return raw[(size_t) idx (p)] != nullptr ? raw[(size_t) idx (p)]->load (std::memory_order_relaxed) : spec (p).defaultValue; }
+    float base (P p) const noexcept { return raw[(size_t) idx (p)] != nullptr ? sanitise (spec (p), raw[(size_t) idx (p)]->load (std::memory_order_relaxed)) : spec (p).defaultValue; }
+
+    // A host, a corrupt session or a buggy automation lane can hand us NaN / Inf
+    // or out-of-range values: never let them reach the DSP.
+    static float sanitise (const ParamSpec& s, float v) noexcept
+    {
+        return dsp::isFinite (v) ? juce::jlimit (s.minValue, s.maxValue, v) : s.defaultValue;
+    }
 
     // Offsets in the normalised domain.
     void setMacroOffset (P p, float n) noexcept { macroOff[(size_t) idx (p)] = n; }

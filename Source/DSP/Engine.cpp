@@ -7,7 +7,7 @@ using namespace dsp;
 void Engine::prepare (double sampleRate, int, bool nonRealtime)
 {
     fs = sampleRate;
-    offline = nonRealtime;
+    offline.store (nonRealtime, std::memory_order_relaxed);
     params.prepare (fs, kTick);
 
     inLoud.prepare (fs);
@@ -50,11 +50,29 @@ void Engine::reset()
     applyBraam (params.on (P::imOn) && params.on (P::imBraam));
     params.reset();
     tickPos = 0;
-    inLoud.reset();
     dryL.reset();
     dryR.reset();
     byL.reset();
     byR.reset();
+    resetDsp();
+    nanCooldown = 0;
+    recoverFade.reset (1.0f);
+    inGain.reset (dbToGain (params.get (P::inTrim)));
+    outGain.reset (dbToGain (params.get (P::outGain)));
+    mixRamp.reset (params.get (P::mix) * 0.01f);
+    bypass.setTarget (params.on (P::bypass));
+    bypass.snap();
+    for (int c = 0; c < 2; ++c)
+        inPk[c] = inSq[c] = outPk[c] = outSq[c] = 0.0f;
+    meterCount = 0;
+    cLR = cLL = cRR = 0.0f;
+}
+
+// Clears every piece of signal state (filters, delay lines, reverbs, analysis)
+// without touching the parameter smoothers.  Allocation-free.
+void Engine::resetDsp() noexcept
+{
+    inLoud.reset();
     splitter.reset();
     analysis.reset();
     weight.reset();
@@ -67,22 +85,31 @@ void Engine::reset()
     motion.reset();
     impact.reset();
     safety.reset();
-    inGain.reset (dbToGain (params.get (P::inTrim)));
-    outGain.reset (dbToGain (params.get (P::outGain)));
-    mixRamp.reset (params.get (P::mix) * 0.01f);
-    bypass.setTarget (params.on (P::bypass));
-    bypass.snap();
-    for (int c = 0; c < 2; ++c)
-        inPk[c] = inSq[c] = outPk[c] = outSq[c] = 0.0f;
-    meterCount = 0;
-    cLR = cLL = cRR = 0.0f;
+}
+
+// A NaN / Inf escaped a module (it would otherwise live forever in a feedback
+// loop and the output clamps let NaN through): mute this chunk, clear the
+// state and fade back in.  Resets are rate-limited so a pathological setting
+// cannot turn this into a CPU storm.
+void Engine::recoverFromNonFinite (float* L, float* R, int n) noexcept
+{
+    std::fill_n (L, n, 0.0f);
+    std::fill_n (R, n, 0.0f);
+    nonFiniteEvents.fetch_add (1, std::memory_order_relaxed);
+    if (nanCooldown <= 0)
+    {
+        resetDsp();
+        nanCooldown = (int) (kNanCooldownSeconds * fs);
+    }
+    recoverFade.reset (0.0f);
+    recoverFade.set (1.0f, std::max (1, (int) (0.01 * fs)));
 }
 
 void Engine::controlTick() noexcept
 {
     // Offsets / limits for this tick first (from last tick's settings), then smoothing.
     macros.apply (params);
-    modMatrix.apply (params, params.on (P::moOn) || macros.motion, play.bpm);
+    modMatrix.apply (params, params.on (P::moOn) || macros.motion, play.bpm, play.playing, tickPpq);
     applyBraam (params.on (P::imOn) && params.on (P::imBraam));
     params.update();
 
@@ -102,7 +129,7 @@ void Engine::controlTick() noexcept
     motion.updateControl (params, params.on (P::moOn) || macros.motion);
 
     const int maxLog2 = maxOversamplingLog2 (fs);
-    const int osTarget = offline ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);
+    const int osTarget = offline.load (std::memory_order_relaxed) ? maxLog2 : std::min (maxLog2, params.choice (P::osMode) + 1);
     safety.updateControl (params, osTarget, inLoud);
 
     tailSeconds.store (std::min (120.0, 2.0 * (double) (space.getTailSeconds() + timeMod.getTailSeconds()) + 1.0));
@@ -116,7 +143,10 @@ void Engine::process (float* L, float* R, int numSamples, bool hostBypass, const
     while (pos < numSamples)
     {
         if (tickPos == 0)
+        {
+            tickPpq = play.ppq + (double) pos * play.bpm / (60.0 * fs);
             controlTick();
+        }
         const int len = std::min (numSamples - pos, kTick - tickPos);
         processChunk (L + pos, R + pos, len);
         pos += len;
@@ -149,6 +179,17 @@ void Engine::applyBraam (bool on) noexcept
 
 void Engine::processChunk (float* L, float* R, int n) noexcept
 {
+    // Host samples that are NaN / Inf become silence before they touch any
+    // state (the bypass path included).
+    if (! allFinite (L, n) || ! allFinite (R, n))
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            L[i] = isFinite (L[i]) ? L[i] : 0.0f;
+            R[i] = isFinite (R[i]) ? R[i] : 0.0f;
+        }
+    }
+
     // Raw input feeds the latency-matched bypass path.
     for (int i = 0; i < n; ++i)
     {
@@ -160,8 +201,8 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     for (int i = 0; i < n; ++i)
     {
         const float g = inGain.next();
-        L[i] *= g;
-        R[i] *= g;
+        L[i] = std::clamp (L[i], -kMaxInput, kMaxInput) * g;
+        R[i] = std::clamp (R[i], -kMaxInput, kMaxInput) * g;
         inLoud.process (L[i], R[i]);
         dryL.push (L[i]);
         dryR.push (R[i]);
@@ -191,6 +232,15 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
     }
     safety.processWet (L, R, n);
 
+    // Catch a NaN / Inf from any module before it reaches the mix (Inf would
+    // otherwise be clamped into a full-scale blast and NaN passes every clamp).
+    const bool wetFinite = allFinite (L, n) && allFinite (R, n);
+    if (! wetFinite)
+    {
+        std::fill_n (L, n, 0.0f);
+        std::fill_n (R, n, 0.0f);
+    }
+
     // ---- global dry/wet (dry delayed by the wet path latency) ------------
     for (int i = 0; i < n; ++i)
     {
@@ -209,6 +259,20 @@ void Engine::processChunk (float* L, float* R, int n) noexcept
         meters.preLimiterPeak.store (pk, std::memory_order_relaxed);
     }
     safety.processOutput (L, R, n);
+
+    if (nanCooldown > 0)
+        nanCooldown -= n;
+    if (! wetFinite || ! allFinite (L, n) || ! allFinite (R, n))
+        recoverFromNonFinite (L, R, n);
+    else if (recoverFade.remaining > 0)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            const float f = recoverFade.next();
+            L[i] *= f;
+            R[i] *= f;
+        }
+    }
 
     // ---- host / parameter bypass, latency compensated ---------------------
     if (! bypass.idle())

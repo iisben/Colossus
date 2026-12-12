@@ -57,7 +57,8 @@ ColossusAudioProcessorEditor::ColossusAudioProcessorEditor (ColossusAudioProcess
     setResizeLimits (juce::roundToInt (kBaseW * kMinScale), juce::roundToInt (kBaseH * kMinScale), juce::roundToInt (kBaseW * kMaxScale),
                      juce::roundToInt (kBaseH * kMaxScale));
     getConstrainer()->setFixedAspectRatio ((double) kBaseW / (double) kBaseH);
-    const double scale = juce::jlimit (kMinScale, kMaxScale, (double) proc.apvts.state.getProperty ("uiScale", defaultScale()));
+    const double stored = proc.props.uiScale();
+    const double scale = juce::jlimit (kMinScale, kMaxScale, stored > 0.0 ? stored : defaultScale());
     setSize (juce::roundToInt (kBaseW * scale), juce::roundToInt (kBaseH * scale));
 
     timerCallback();
@@ -103,7 +104,7 @@ void ColossusAudioProcessorEditor::resized()
 {
     const double scale = (double) getWidth() / (double) kBaseW;
     root.setTransform (juce::AffineTransform::scale ((float) scale));
-    proc.apvts.state.setProperty ("uiScale", scale, nullptr);
+    proc.props.setUiScale (scale);
 }
 
 void ColossusAudioProcessorEditor::Root::paint (juce::Graphics& g)

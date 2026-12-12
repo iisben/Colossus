@@ -8,17 +8,22 @@ namespace colossus
 {
 // Control-rate LFO: Sine | Triangle | Saw Up | Saw Down | Square | S&H | Drift.
 // Bipolar output, with a 4 ms slew so square / S&H steps never click.
+// Free-running, or (tempo sync while the host plays) locked to the song
+// position: `cycles` = host position in LFO cycles, so the wave lands on the
+// grid and every render of the same passage is identical.
 class Lfo
 {
 public:
     void prepare (double controlRate, uint32_t seed);
     void reset() noexcept;
-    float tick (float rateHz, int shape) noexcept;   // one control tick
+    float tick (float rateHz, int shape, bool locked = false, double cycles = 0.0) noexcept;   // one control tick
     float value() const noexcept { return out; }
 
 private:
+    void nextCycle() noexcept;
+
     double ctlRate = 1500.0;
-    double phase = 0.0;
+    double phase = 0.0, cycle = -1.0e300;
     float out = 0.0f, held = 0.0f, from = 0.0f, to = 0.0f, slew = 0.0f;
     uint32_t seed0 = 1;
     dsp::Rng rng;
@@ -38,7 +43,8 @@ public:
     void prepare (double fs, int tick);
     void reset() noexcept;
     void pushEnvelope (const float* L, const float* R, int n) noexcept;
-    void apply (ParamEngine& pe, bool engaged, double bpm) noexcept;
+    // ppq: host song position (quarter notes) at this tick, valid while playing.
+    void apply (ParamEngine& pe, bool engaged, double bpm, bool hostPlaying = false, double ppq = 0.0) noexcept;
 
     // For the UI.
     std::atomic<float> lfo1 { 0.0f }, lfo2 { 0.0f }, env { 0.0f };

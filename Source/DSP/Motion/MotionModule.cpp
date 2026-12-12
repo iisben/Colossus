@@ -60,14 +60,18 @@ void MotionModule::updateControl (const ParamEngine& pe, bool engaged)
     const bool rotary = pe.choice (P::moPanMode) == 1;
     const float depth = pe.get (P::moPanDepth) * 0.01f;
     panDepth.set (depth, kTick);
-    rotAmt.set (rotary ? depth : 0.0f, kTick);
+    // Rotary on / off glides (30 ms): the rear colour is 3 dB and a low-pass,
+    // and switching it in at a "behind" position used to step.
+    const float rotT = rotary ? depth : 0.0f;
+    if (rotT != rotAmt.target)
+        rotAmt.set (rotT, (int) (0.03 * fs));
     const float w = kTwoPi * rate;
     dopDepth.set (pe.get (P::moDoppler) * 0.01f * std::min (kMaxDopplerS, 0.017f / w) * (float) fs, kTick);
 
     mix.set (pe.get (P::moMix) * 0.01f, kTick);
 
     // Rotary front/back colour, once per tick (pan position at tick start).
-    const float back = (rotary ? depth : 0.0f) * 0.5f * (1.0f - std::cos (kTwoPi * (float) panPhase));
+    const float back = rotAmt.cur * 0.5f * (1.0f - std::cos (kTwoPi * (float) panPhase));
     rearA = std::min (1.0f, 4.0f * back) * std::exp (-kTwoPi * 20000.0f * std::pow (0.15f, back) / (float) fs);
     rearG = 1.0f - 0.3f * back;
 }

@@ -22,6 +22,8 @@ namespace colossus
 struct PlayInfo
 {
     double bpm = 120.0;
+    bool playing = false;   // host transport running and ppq valid
+    double ppq = 0.0;       // song position (quarter notes) at the first sample of the block
 };
 
 // The complete COLOSSUS signal chain.
@@ -37,12 +39,16 @@ public:
 
     void prepare (double sampleRate, int maxBlockSize, bool nonRealtime);
     void reset();
-    void setNonRealtime (bool b) noexcept { offline = b; }
+    void setNonRealtime (bool b) noexcept { offline.store (b, std::memory_order_relaxed); }
 
     // Total plug-in latency (oversampling + look-ahead only).  Fixed per sample rate.
     int getLatencySamples() const noexcept { return latency; }
     double getTailSeconds() const noexcept { return tailSeconds.load(); }
     ConvolutionReverb& getConvolution() noexcept { return space.getConvolution(); }
+
+    // Number of times a non-finite sample was caught and the DSP state was
+    // recovered (diagnostics / tests).
+    int getNonFiniteEvents() const noexcept { return nonFiniteEvents.load (std::memory_order_relaxed); }
 
     void process (float* L, float* R, int numSamples, bool hostBypass, const PlayInfo& info) noexcept;
 
@@ -51,16 +57,29 @@ private:
     void processChunk (float* L, float* R, int n) noexcept;
     void updateMeters (const float* L, const float* R, int n, bool input) noexcept;
     void applyBraam (bool on) noexcept;
+    void resetDsp() noexcept;
+    void recoverFromNonFinite (float* L, float* R, int n) noexcept;
 
     ParamEngine& params;
     Meters& meters;
 
     double fs = 48000.0;
-    bool offline = false, forceBypass = false;
+    std::atomic<bool> offline { false };   // written by the host thread (setNonRealtime)
+    bool forceBypass = false;
     PlayInfo play;
+    double tickPpq = 0.0;   // song position at the current control tick
     int tickPos = 0;
     int latency = 0, preMixLatency = 0;
     std::atomic<double> tailSeconds { 5.0 };
+
+    // Non-finite protection: host samples are sanitised on the way in; a NaN /
+    // Inf produced inside the chain mutes the chunk, resets the DSP state (at
+    // most every kNanCooldownSeconds) and fades the output back in.
+    static constexpr float kMaxInput = 1000.0f;   // +60 dBFS: bounds every energy estimate
+    static constexpr double kNanCooldownSeconds = 0.25;
+    int nanCooldown = 0;
+    dsp::Ramp recoverFade;
+    std::atomic<int> nonFiniteEvents { 0 };
 
     dsp::Ramp inGain, outGain, mixRamp;
     dsp::Enabler bypass;

@@ -18,6 +18,7 @@ namespace colossus::dsp
 //
 // Reverse mode (shimmer "reverse grain"): grains are played backwards at
 // `ratio`, delay growing by (1 + ratio) per sample; no alignment needed.
+// Switching direction crossfades the two read paths over 20 ms.
 //
 // Non-expansive (a convex combination of past input samples), so it is safe
 // inside feedback loops.
@@ -27,16 +28,22 @@ public:
     void prepare (double sampleRate, float maxWindowMs = 150.0f)
     {
         fs = sampleRate;
+        // Splice search resolution scales with the rate (2 samples at 44.1 /
+        // 48 kHz, 8 at 192 kHz): the correlation always spans ~4 ms and the
+        // cost of a restart no longer grows with the sample rate.
+        step = std::max (2, (int) std::lround (fs / 24000.0));
         maxWindow = std::max (64.0f, maxWindowMs * 0.001f * (float) fs);
         bufLen = (int) (6.0f * maxWindow) + 1024;
         line.prepare (bufLen);
         setWindowMs (std::min (80.0f, maxWindowMs));
+        revStep = 1.0f / std::max (1.0f, 0.02f * (float) fs);
         reset();
     }
     void reset() noexcept
     {
         line.reset();
         setPhase (0.0f);
+        revMix = reverse ? 1.0f : 0.0f;
     }
     void setRatio (float r) noexcept { ratio = std::max (0.05f, std::min (4.0f, r)); }
     float getWindowSamples() const noexcept { return window; }
@@ -69,12 +76,26 @@ public:
     float process (float x) noexcept
     {
         line.push (x);
-        if (reverse)
-            return processReverse();
+        const float target = reverse ? 1.0f : 0.0f;
+        if (revMix == target)
+            return reverse ? processReverse() : processForward();
+        // Direction change: a smoothstep blend of the two paths stays a convex
+        // combination of past input, so it is still safe in a feedback loop.
+        revMix = reverse ? std::min (1.0f, revMix + revStep) : std::max (0.0f, revMix - revStep);
+        const float m = revMix * revMix * (3.0f - 2.0f * revMix);
+        const float f = processForward(), b = processReverse();
+        return f + m * (b - f);
+    }
 
+private:
+    static constexpr float kMinAdvance = 0.002f;
+    static constexpr int kCorrLen = 96;
+
+    float processForward() noexcept
+    {
         const float r = rate();
         const float adv = std::max (std::abs (r), kMinAdvance) / window;
-        const float hi = (float) (bufLen - 8 - kCorrLen * kCorrStride);
+        const float hi = (float) (bufLen - 8 - kCorrLen * step);
         float out = 0.0f;
         for (int h = 0; h < 2; ++h)
         {
@@ -90,10 +111,6 @@ public:
         }
         return out;
     }
-
-private:
-    static constexpr float kMinAdvance = 0.002f;
-    static constexpr int kCorrLen = 96, kCorrStride = 2;
 
     float rate() const noexcept { return 1.0f - ratio; }
     // Delay travelled over one head lifetime, and where a head starts.
@@ -112,16 +129,16 @@ private:
         float eo = 1.0e-9f;
         for (int m = 0; m < kCorrLen; ++m)
         {
-            const float v = line.read (other + m * kCorrStride);
+            const float v = line.read (other + m * step);
             eo += v * v;
         }
-        for (int lag = 0; lag <= search; lag += 2)
+        for (int lag = 0; lag <= search; lag += step)
         {
             float c = 0.0f, e = 1.0e-9f;
             const int at = base + lag;
             for (int m = 0; m < kCorrLen; ++m)
             {
-                const float a = line.read (other + m * kCorrStride), b = line.read (at + m * kCorrStride);
+                const float a = line.read (other + m * step), b = line.read (at + m * step);
                 c += a * b;
                 e += b * b;
             }
@@ -150,9 +167,10 @@ private:
 
     double fs = 48000.0;
     DelayLine line;
-    int bufLen = 4096, search = 256;
+    int bufLen = 4096, search = 256, step = 2;
     float ratio = 1.0f, window = 2048.0f, maxWindow = 4096.0f, offset = 2.0f;
     float ph[2] { 0.0f, 0.5f }, d[2] { 2.0f, 2.0f }, revPhase = 0.0f;
+    float revMix = 0.0f, revStep = 1.0f / 960.0f;   // 0 forward .. 1 reverse
     bool reverse = false;
 };
 } // namespace colossus::dsp

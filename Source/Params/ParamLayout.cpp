@@ -115,9 +115,41 @@ juce::String formatValue (const ParamSpec& s, float v, int maxChars)
     return out;
 }
 
+// "C1", "F#2", "Bb0" (as displayed: middle C = C3) -> MIDI note; -1 if the
+// text is not a note name.
+static int parseNoteName (const juce::String& text)
+{
+    const auto t = text.removeCharacters (" ");
+    if (t.isEmpty())
+        return -1;
+    static constexpr int kPitch[7] = { 9, 11, 0, 2, 4, 5, 7 };   // A B C D E F G
+    const auto c0 = juce::CharacterFunctions::toUpperCase (t[0]);
+    if (c0 < 'A' || c0 > 'G')
+        return -1;
+    int note = kPitch[c0 - 'A'];
+    int i = 1;
+    if (t[i] == '#' || t[i] == (juce::juce_wchar) 0x266f)
+    {
+        ++note;
+        ++i;
+    }
+    else if (t[i] == 'b' || t[i] == (juce::juce_wchar) 0x266d)
+    {
+        --note;
+        ++i;
+    }
+    const auto octave = t.substring (i);
+    if (octave.isEmpty() || ! octave.containsOnly ("-0123456789"))
+        return -1;
+    return note + 12 * (octave.getIntValue() + 2);
+}
+
 float parseValue (const ParamSpec& s, const juce::String& text)
 {
     const auto t = text.trim();
+    if (juce::String (s.unit) == "note")
+        if (const int n = parseNoteName (t); n >= 0)
+            return juce::jlimit (s.minValue, s.maxValue, (float) n);
     if (s.kind == Kind::Bool)
         return (t.equalsIgnoreCase ("on") || t.getFloatValue() >= 0.5f) ? 1.0f : 0.0f;
     if (s.kind == Kind::Choice)

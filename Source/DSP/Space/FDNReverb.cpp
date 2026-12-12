@@ -74,6 +74,8 @@ void FDNReverb::reset()
     for (auto& s : shifters) s.reset();
     shifters[1].setPhase (0.25f);
     shifters[3].setPhase (0.25f);
+    shimRun = dualRun = false;
+    dualAmt.reset (ctl.shimMode == 1 ? 1.0f : 0.0f);
     lo1.fill (0.0f);
     lo2.fill (0.0f);
     hi1.fill (0.0f);
@@ -136,6 +138,9 @@ void FDNReverb::setControl (const FDNControl& c)
     shimmer = clamp01 (c.shimmer);
     shimMode = c.shimMode;
     shimRamp.set (shimmer, kTick);
+    const float dualT = c.shimMode == 1 ? 1.0f : 0.0f;
+    if (dualT != dualAmt.target)
+        dualAmt.set (dualT, (int) (0.05 * fs));
     const bool rev = c.shimMode == 2;
     for (int s = 0; s < 4; ++s)
     {
@@ -231,8 +236,16 @@ void FDNReverb::process (const float* xL, const float* xR, float* outL, float* o
         // copy.  Dual mode shifts a second, orthogonal subspace down, so each
         // direction is replaced independently (still non-expansive).
         const float sh = shimRamp.next();
+        const float du = dualAmt.next();
         if (sh > 1.0e-4f)
         {
+            if (! shimRun)
+            {
+                shifters[0].reset();
+                shifters[1].reset();
+                shifters[1].setPhase (0.25f);
+                shimRun = true;
+            }
             float uL = 0.0f, uR = 0.0f;
             for (int i = 0; i < N; ++i)
             {
@@ -243,20 +256,31 @@ void FDNReverb::process (const float* xL, const float* xR, float* outL, float* o
             const float dR = 0.98f * sh * (shifters[1].process (uR) - uR);
             for (int i = 0; i < N; ++i)
                 a[(size_t) i] += outLv[(size_t) i] * dL + outRv[(size_t) i] * dR;
-            if (shimMode == 1)
+            if (du > 0.0f)
             {
+                if (! dualRun)
+                {
+                    shifters[2].reset();
+                    shifters[3].reset();
+                    shifters[3].setPhase (0.25f);
+                    dualRun = true;
+                }
                 float vL = 0.0f, vR = 0.0f;
                 for (int i = 0; i < N; ++i)
                 {
                     vL += dnLv[(size_t) i] * a[(size_t) i];
                     vR += dnRv[(size_t) i] * a[(size_t) i];
                 }
-                const float eL = 0.98f * sh * (shifters[2].process (vL) - vL);
-                const float eR = 0.98f * sh * (shifters[3].process (vR) - vR);
+                const float eL = du * 0.98f * sh * (shifters[2].process (vL) - vL);
+                const float eR = du * 0.98f * sh * (shifters[3].process (vR) - vR);
                 for (int i = 0; i < N; ++i)
                     a[(size_t) i] += dnLv[(size_t) i] * eL + dnRv[(size_t) i] * eR;
             }
+            else
+                dualRun = false;
         }
+        else
+            shimRun = dualRun = false;
 
         for (int i = 0; i < N; ++i)
             lines[(size_t) i].push (a[(size_t) i] + inL[(size_t) i] * dl + inR[(size_t) i] * dr);

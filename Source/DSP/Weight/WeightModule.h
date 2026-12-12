@@ -50,7 +50,7 @@ public:
     void process (float* L, float* R, int n) noexcept;
 
 private:
-    float nld (float b, float env) noexcept;
+    float nld (int type, float b, float env) noexcept;
 
     double fs = 48000.0;
     dsp::Enabler enable;
@@ -61,7 +61,9 @@ private:
     dsp::SVF pbLP;
     dsp::EnvFollower pbEnv;
     float fbY = 0.0f, kFb = 0.5f, w3 = 0.4f, w4 = 0.2f, w5 = 0.1f;
-    int pbType = 2;
+    // Generator switches cross-fade (20 ms) from the previous device.
+    int pbType = 2, pbPrev = 2;
+    dsp::Ramp pbFade;
     float dPbFreq = -1.0f, dPbChar = -1.0f;
 
     // Tracking: sub octave + sine.
@@ -69,7 +71,8 @@ private:
     dsp::EnvFollower trackEnv, sineEnv;
     BassTracker tracker;
     float flip = 1.0f, phase = 0.0f, inc = 0.0f, gdSamples = 0.0f, sineGate = 0.0f, gateA = 0.0f;
-    int octBit = 0, sineOct = 0;
+    int octBit = 0;
+    dsp::Ramp octFade;   // 0 = sine at the fundamental, 1 = an octave below (20 ms fade)
     float dRange = -1.0f;
 
     // Shelves.
@@ -78,5 +81,6 @@ private:
     float inMs = 0.0f, msA = 0.0f;
 
     dsp::Ramp pbGain, subGain, sineGain, mix;
+    bool settle = true;   // first control tick after reset(): no fades
 };
 } // namespace colossus

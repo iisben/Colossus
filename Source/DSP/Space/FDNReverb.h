@@ -74,6 +74,10 @@ private:
     float shimmer = 0.0f;
     int shimMode = 0;
     dsp::Ramp shimRamp, inRamp;
+    // Shifters that stop running keep old audio; they restart clean when the
+    // shimmer (or dual mode) comes back, and dual mode fades in (50 ms).
+    dsp::Ramp dualAmt;
+    bool shimRun = false, dualRun = false;
 
     FDNControl ctl;
     float maxModSamples = 0.0f;

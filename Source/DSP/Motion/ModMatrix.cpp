@@ -33,21 +33,41 @@ void Lfo::reset() noexcept
 {
     rng.seed (seed0);
     phase = 0.0;
+    cycle = -1.0e300;
     out = 0.0f;
     held = rng.bi();
     from = rng.bi();
     to = rng.bi();
 }
 
-float Lfo::tick (float rateHz, int shape) noexcept
+void Lfo::nextCycle() noexcept
 {
-    phase += (double) rateHz / ctlRate;
-    if (phase >= 1.0)
+    held = rng.bi();
+    from = to;
+    to = rng.bi();
+}
+
+float Lfo::tick (float rateHz, int shape, bool locked, double cycles) noexcept
+{
+    if (locked)
     {
-        phase -= std::floor (phase);
-        held = rng.bi();
-        from = to;
-        to = rng.bi();
+        const double idx = std::floor (cycles);
+        if (idx != cycle)
+        {
+            nextCycle();
+            cycle = idx;
+        }
+        phase = cycles - idx;
+    }
+    else
+    {
+        phase += (double) rateHz / ctlRate;
+        if (phase >= 1.0)
+        {
+            phase -= std::floor (phase);
+            nextCycle();
+        }
+        cycle = -1.0e300;   // re-sync (new cycle) when the transport starts
     }
     const float p = (float) phase;
     float v = 0.0f;
@@ -93,7 +113,7 @@ void ModMatrix::pushEnvelope (const float* L, const float* R, int n) noexcept
     }
 }
 
-void ModMatrix::apply (ParamEngine& pe, bool engaged, double bpm) noexcept
+void ModMatrix::apply (ParamEngine& pe, bool engaged, double bpm, bool hostPlaying, double ppq) noexcept
 {
     pe.clearModOffsets();
     const float att = pe.get (P::moEnvAtt), rel = pe.get (P::moEnvRel);
@@ -107,16 +127,20 @@ void ModMatrix::apply (ParamEngine& pe, bool engaged, double bpm) noexcept
     if (! engaged)
         return;
 
-    auto rate = [&] (P r, P sync, P div) {
+    auto beats = [&] (P div) {
+        return kDivBeats[std::clamp (pe.choice (div), 0, (int) (sizeof (kDivBeats) / sizeof (kDivBeats[0])) - 1)];
+    };
+    auto runLfo = [&] (Lfo& lfo, P r, P sync, P div, P shape) {
         if (! pe.on (sync))
-            return pe.get (r);
-        const int d = std::clamp (pe.choice (div), 0, (int) (sizeof (kDivBeats) / sizeof (kDivBeats[0])) - 1);
-        return (float) (std::max (20.0, bpm) / 60.0 / kDivBeats[d]);
+            return lfo.tick (pe.get (r), pe.choice (shape));
+        const double b = beats (div);
+        const float hz = (float) (std::max (20.0, bpm) / 60.0 / b);
+        return lfo.tick (hz, pe.choice (shape), hostPlaying, ppq / b);
     };
     const float src[4] = {
         0.0f,
-        lfos[0].tick (rate (P::moL1Rate, P::moL1Sync, P::moL1Div), pe.choice (P::moL1Shape)),
-        lfos[1].tick (rate (P::moL2Rate, P::moL2Sync, P::moL2Div), pe.choice (P::moL2Shape)),
+        runLfo (lfos[0], P::moL1Rate, P::moL1Sync, P::moL1Div, P::moL1Shape),
+        runLfo (lfos[1], P::moL2Rate, P::moL2Sync, P::moL2Div, P::moL2Shape),
         // Envelope: 0 at the floor, 1 at -6 dBFS; Sensitivity moves the floor -24..-60 dB.
         [&] {
             const float floorDb = -24.0f - 36.0f * pe.get (P::moEnvSens) * 0.01f;

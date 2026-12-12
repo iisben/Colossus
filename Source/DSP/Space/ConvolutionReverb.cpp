@@ -89,6 +89,7 @@ ConvolutionReverb::~ConvolutionReverb()
 {
     delete cur.k;
     delete old.k;
+    delete warm.k;
     for (auto*& k : parked)
         delete std::exchange (k, nullptr);
     delete pending.exchange (nullptr);
@@ -109,7 +110,7 @@ void ConvolutionReverb::prepare (double rate)
         fdlIm[c].assign ((size_t) (Pmax * bins), 0.0f);
         inBuf[c].assign ((size_t) B, 0.0f);
         prevIn[c].assign ((size_t) B, 0.0f);
-        for (auto* s : { &cur, &old })
+        for (auto* s : { &cur, &old, &warm })
         {
             s->accRe[c].assign ((size_t) bins, 0.0f);
             s->accIm[c].assign ((size_t) bins, 0.0f);
@@ -120,7 +121,8 @@ void ConvolutionReverb::prepare (double rate)
     // Audio is stopped: every kernel can go.
     delete cur.k;
     delete old.k;
-    cur.k = old.k = nullptr;
+    delete warm.k;
+    cur.k = old.k = warm.k = nullptr;
     for (auto*& k : parked)
         delete std::exchange (k, nullptr);
     delete pending.exchange (nullptr);
@@ -137,14 +139,14 @@ void ConvolutionReverb::reset() noexcept
         std::fill (fdlIm[c].begin(), fdlIm[c].end(), 0.0f);
         std::fill (inBuf[c].begin(), inBuf[c].end(), 0.0f);
         std::fill (prevIn[c].begin(), prevIn[c].end(), 0.0f);
-        for (auto* s : { &cur, &old })
+        for (auto* s : { &cur, &old, &warm })
         {
             std::fill (s->accRe[c].begin(), s->accRe[c].end(), 0.0f);
             std::fill (s->accIm[c].begin(), s->accIm[c].end(), 0.0f);
             std::fill (s->out[c].begin(), s->out[c].end(), 0.0f);
         }
     }
-    cur.tailDone = old.tailDone = 1;
+    cur.tailDone = old.tailDone = warm.tailDone = 1;
     newest = 0;
     fill = 0;
     // A running cross-fade simply completes.
@@ -155,8 +157,9 @@ void ConvolutionReverb::installNow (std::unique_ptr<Kernel> k)
 {
     delete cur.k;
     delete old.k;
-    old.k = nullptr;
-    cur.k = (k != nullptr && k->B == B) ? k.release() : nullptr;
+    delete warm.k;
+    old.k = warm.k = nullptr;
+    cur.k = (k != nullptr && k->B == B && std::abs (k->fs - fs) < 0.5) ? k.release() : nullptr;
     seconds = cur.k != nullptr ? cur.k->seconds : 0.0f;
     reset();
 }
@@ -169,6 +172,16 @@ void ConvolutionReverb::submit (std::unique_ptr<Kernel> k)
 void ConvolutionReverb::collectGarbage()
 {
     delete retired.exchange (nullptr);
+}
+
+bool ConvolutionReverb::canRetire() const noexcept
+{
+    if (retired.load() == nullptr)
+        return true;
+    for (auto* slot : parked)
+        if (slot == nullptr)
+            return true;
+    return false;
 }
 
 void ConvolutionReverb::retire (Kernel* k) noexcept
@@ -184,8 +197,9 @@ void ConvolutionReverb::retire (Kernel* k) noexcept
             slot = k;
             return;
         }
-    // Unreachable in practice (one IR request per message-thread tick, and
-    // that tick collects garbage first); never leak.
+    // Unreachable: kernels are only picked up with a free slot (runBlock,
+    // step 6).  Never leak.
+    jassertfalse;
     delete k;
 }
 
@@ -247,9 +261,7 @@ void ConvolutionReverb::finishBlock (Slot& s) noexcept
 
 void ConvolutionReverb::runBlock() noexcept
 {
-    // 1. Hand parked kernels to the message thread; retire a finished
-    //    cross-fade; pick up a new kernel (its whole tail sum over the
-    //    existing history is computed now, before the new block enters).
+    // 1. Hand parked kernels to the message thread; retire a finished cross-fade.
     for (auto*& k : parked)
         if (k != nullptr)
         {
@@ -259,34 +271,41 @@ void ConvolutionReverb::runBlock() noexcept
         }
     if (xf >= 1.0f && old.k != nullptr)
         retire (std::exchange (old.k, nullptr));
-    if (old.k == nullptr)
-        if (Kernel* k = pending.exchange (nullptr))
-        {
-            if (k->B != B)
-                retire (k);
-            else
-            {
-                std::swap (old, cur);
-                cur.k = k;
-                cur.tailDone = 1;
-                for (int c = 0; c < 2; ++c)
-                {
-                    std::fill (cur.accRe[c].begin(), cur.accRe[c].end(), 0.0f);
-                    std::fill (cur.accIm[c].begin(), cur.accIm[c].end(), 0.0f);
-                }
-                xf = 0.0f;
-                xfStep = 1.0f / std::max ((float) B, 0.05f * (float) fs);
-                seconds = k->seconds;
-            }
-        }
 
     // 2. Complete the tail sums (they pair with the blocks already stored).
+    //    A warming kernel's sum was spread over the block that just ended.
     if (cur.k != nullptr)
         accumulate (cur, cur.k->P);
     if (old.k != nullptr)
         accumulate (old, old.k->P);
+    if (warm.k != nullptr)
+        accumulate (warm, warm.k->P);
 
-    // 3. Newest input block -> spectrum into the frequency-domain delay line.
+    // 3. A warmed kernel becomes current; the previous one fades out.  (A
+    //    kernel is only picked up once the last fade has finished, so the
+    //    fallback - restarting the warm-up - is defensive.)
+    if (warm.k != nullptr)
+    {
+        if (old.k == nullptr && xf >= 1.0f)
+        {
+            std::swap (old, cur);
+            std::swap (cur, warm);   // warm is now the (empty) former old slot
+            xf = 0.0f;
+            xfStep = 1.0f / std::max ((float) B, 0.05f * (float) fs);
+            seconds = cur.k->seconds;
+        }
+        else
+        {
+            for (int c = 0; c < 2; ++c)
+            {
+                std::fill (warm.accRe[c].begin(), warm.accRe[c].end(), 0.0f);
+                std::fill (warm.accIm[c].begin(), warm.accIm[c].end(), 0.0f);
+            }
+            warm.tailDone = 1;
+        }
+    }
+
+    // 4. Newest input block -> spectrum into the frequency-domain delay line.
     newest = (newest + 1) % Pmax;
     for (int c = 0; c < 2; ++c)
     {
@@ -304,10 +323,32 @@ void ConvolutionReverb::runBlock() noexcept
         std::swap (prevIn[c], inBuf[c]);
     }
 
-    // 4. Head partition + inverse FFT -> the next B output samples.
+    // 5. Head partition + inverse FFT -> the next B output samples.
     finishBlock (cur);
     if (old.k != nullptr)
         finishBlock (old);
+
+    // 6. Pick up a new kernel: it warms during the next block (its tail sum
+    //    for the next output block only needs the history stored so far).
+    //    Only with a free retire slot: one change is in flight at a time, and
+    //    the slot it will need (for itself or for the kernel it replaces)
+    //    stays free until then, so the audio thread never has to free one.
+    if (old.k == nullptr && warm.k == nullptr && xf >= 1.0f && canRetire())
+        if (Kernel* k = pending.exchange (nullptr))
+        {
+            if (k->B != B || std::abs (k->fs - fs) >= 0.5)
+                retire (k);   // built for another sample rate
+            else
+            {
+                warm.k = k;
+                warm.tailDone = 1;
+                for (int c = 0; c < 2; ++c)
+                {
+                    std::fill (warm.accRe[c].begin(), warm.accRe[c].end(), 0.0f);
+                    std::fill (warm.accIm[c].begin(), warm.accIm[c].end(), 0.0f);
+                }
+            }
+        }
 }
 
 void ConvolutionReverb::process (const float* inL, const float* inR, float* outL, float* outR, int n) noexcept
@@ -337,5 +378,7 @@ void ConvolutionReverb::process (const float* inL, const float* inR, float* outL
         accumulate (cur, 1 + (int) (((int64_t) (cur.k->P - 1) * fill + B - 1) / B));
     if (old.k != nullptr && xf < 1.0f && old.k->P > 1)
         accumulate (old, 1 + (int) (((int64_t) (old.k->P - 1) * fill + B - 1) / B));
+    if (warm.k != nullptr && warm.k->P > 1)
+        accumulate (warm, 1 + (int) (((int64_t) (warm.k->P - 1) * fill + B - 1) / B));
 }
 } // namespace colossus

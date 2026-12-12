@@ -223,24 +223,35 @@ amount. Modulation is applied on top of macros and is smoothed, so it never clic
 
 ## Factory presets
 
-48 presets in 10 categories. Each passes the full safety battery (no clipping, no DC, no runaway feedback, tails below
+98 presets in 10 categories. Each passes the full safety battery (no clipping, no DC, no runaway feedback, tails below
 −90 dBFS within twice the decay time):
 
 | Category | Presets |
 |---|---|
-| Pads | Cathedral of Ash · Leviathan Bloom · Frozen Choir · Velvet Abyss · Glass Horizon |
-| Vocals | Void Choir · Hollow Saint · Phantom Doubles · Cold Sermon · Wraith Whisper |
-| Drums | Titan Kit · Monolith Gate · Siege Engine · Catacomb Room · Colossus Drums |
-| Bass | Leviathan Sub · Iron Floor · Abyssal Growl · Deep Pressure |
-| Guitars | Funeral Wall · Drowned Cathedral · Rust Halo · Black Tide |
-| Cinematic Hits | Hammer of the Gods · Titanfall · Shockwave · Obsidian Impact · Collapse |
-| Ambient/Drones | Eternal Dusk · Dead Star Drone · Infinite Nave · Grains of Sand · Silent Monolith |
-| Witch House | Coven · Ritual Haze · Occult Signal · Black Candle · Grave Bloom |
-| Trailer | Braam Colossus · Epic Rise · War Drums of Ur · Fallen Empire · Dread Pulse |
-| Utility | Subtle Widen · Mono-Safe Widen · Sub Anchor · Room Glue · Loudness Polish |
+| Pads | Cathedral of Ash · Leviathan Bloom · Frozen Choir · Velvet Abyss · Glass Horizon · Nebula Drift · Ossuary Strings · Aurora Veil · Underworld · Tidal Pulse |
+| Vocals | Void Choir · Hollow Saint · Phantom Doubles · Cold Sermon · Wraith Whisper · Coronation · Legion · Midnight Requiem · Smoke & Concrete · Seance Radio |
+| Drums | Titan Kit · Monolith Gate · Siege Engine · Catacomb Room · Colossus Drums · Arena of Kings · Bomb Shelter · Canyon Ritual · Crypt Tape · Thunderhead |
+| Bass | Leviathan Sub · Iron Floor · Abyssal Growl · Deep Pressure · Tectonic 808 · Neon Undertow · Kraken Reese · Tar Pit · Behemoth Wobble · Deepwater Halo |
+| Guitars | Funeral Wall · Drowned Cathedral · Rust Halo · Black Tide · Glacier Swell · Static Rapture · Ghost Town · Iron Curtain · Glass Labyrinth · Basalt Riff |
+| Cinematic Hits | Hammer of the Gods · Titanfall · Shockwave · Obsidian Impact · Collapse · Earthsplitter · Forged in Steel · Distant Artillery · Shard Storm |
+| Ambient/Drones | Eternal Dusk · Dead Star Drone · Infinite Nave · Grains of Sand · Silent Monolith · Event Horizon · Lunar Tides · Hymn of Giants · Permafrost · Fading Archive |
+| Witch House | Coven · Ritual Haze · Occult Signal · Black Candle · Grave Bloom · Screwed Prayer · VHS Exorcism · Witchlight Arp · Sigil · Hex Trap |
+| Trailer | Braam Colossus · Epic Rise · War Drums of Ur · Fallen Empire · Dread Pulse · Countdown · Pantheon Stabs · Four-Bar Ascension · Ostinato Engine |
+| Utility | Subtle Widen · Mono-Safe Widen · Sub Anchor · Room Glue · Loudness Polish · Dark Hall Send · Plate Send · Quarter Echo Send · Mono to Stereo · Drum Bus Crush |
 
 Presets set SIZE and the macros as well as the module pages, so after loading one, SIZE still scales it from dry
 to colossal.
+
+Finding your way:
+
+- **Sends.** *Dark Hall Send*, *Plate Send* and *Quarter Echo Send* (Utility) are 100 % wet, for an aux return. Keep
+  SIZE at 40 or above on them: below 40, SIZE fades the dry signal back in.
+- **Tempo.** *Tidal Pulse*, *Behemoth Wobble*, *Witchlight Arp*, *Countdown* and *Four-Bar Ascension* move in time with
+  the host, and every preset with a note-valued delay or pre-delay follows the host tempo.
+- **Hits.** The Cinematic Hits presets, *Thunderhead*, *Canyon Ritual*, *Hex Trap* and *Pantheon Stabs* use IMPACT, which
+  reacts to transients: feed them separated hits, stabs or drums rather than a sustained mix.
+- **Low end.** Bass presets keep the sub mono and dry (high wet low cut, Bass Mono at 130–160 Hz) and put the width
+  and space on the harmonics, so they stay solid on club systems and phones.
 
 ## Tips
 
@@ -259,8 +270,8 @@ to colossal.
   192 kHz (oversampling + limiter look-ahead). Reverb, delay and textures are wet effects and add no latency.
 - **Tail**: the host is told the current tail length (2 × decay + 1 s, up to 120 s), so offline bounces include the
   full reverb.
-- **CPU** (Apple M4 Pro, 48 kHz / 128): default preset ≈ 1.5 % of one core, factory presets 0.7–5 %, every module at
-  maximum with 4× oversampling ≈ 7.5 %.
+- **CPU** (Apple M4 Pro, 48 kHz / 128): default preset ≈ 1.6 % of one core, factory presets 0.8–5.2 %, every module
+  at maximum with 4× oversampling ≈ 8.3 %.
 - **Block size**: audio is processed in 32-sample control ticks internally, so the output is identical whatever buffer
   size the host uses.
 - **Realtime safety**: no memory allocation, locks or file access on the audio thread. Impulse responses are loaded

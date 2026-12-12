@@ -17,7 +17,7 @@ void WidthModule::prepare (double sampleRate)
     allpass.prepare (fs);
     lfoInc = 0.37f / (float) fs;
     guardRel = onePoleCoeff (0.03f, fs);
-    seed = -1;
+    seed = apSeed = -1;
     type = -1;
     vndLen = -1.0f;
     designedX = -1.0f;
@@ -27,6 +27,18 @@ void WidthModule::prepare (double sampleRate)
 void WidthModule::reset()
 {
     enable.snap();
+    wasIdle = ! enable.active();
+    resetState();
+    lfoPhase = 0.0f;
+    for (auto* r : { &mix, &midGain, &sideGain, &width, &loW, &hiW, &haasAmt, &decorAmt, &monoAmt, &classicAmt, &typeFade })
+        r->reset (r->target);
+}
+
+// Signal state only (delay lines, filters, decorrelator histories): cleared
+// when the module re-engages so no audio from before it was switched off
+// leaks out of the Haas / decorrelation paths.
+void WidthModule::resetState() noexcept
+{
     xover.reset();
     midLine.reset();
     rightLine.reset();
@@ -35,10 +47,7 @@ void WidthModule::reset()
     haasTime.reset (haasMs);
     velvet.reset();
     allpass.reset();
-    lfoPhase = 0.0f;
     guard = 0.0f;
-    for (auto* r : { &mix, &midGain, &sideGain, &width, &loW, &hiW, &haasAmt, &decorAmt })
-        r->reset (r->target);
 }
 
 void WidthModule::updateControl (const ParamEngine& pe, bool engaged)
@@ -54,9 +63,14 @@ void WidthModule::updateControl (const ParamEngine& pe, bool engaged)
     decorAmt.set (pe.get (P::wdDecor) * 0.01f, kTick);
     haasMs = pe.get (P::wdHaas);
     haasDetune = pe.get (P::wdHaasDetune) * 0.01f;
-    classicHaas = pe.choice (P::wdHaasMode) == 1;
-    monoIn = pe.on (P::wdMonoIn);
     protect = pe.get (P::wdProtect) * 0.01f;
+    const int switchFade = (int) (0.02 * fs);
+    const float monoT = pe.on (P::wdMonoIn) ? 1.0f : 0.0f;
+    if (monoT != monoAmt.target)
+        monoAmt.set (monoT, switchFade);
+    const float classicT = pe.choice (P::wdHaasMode) == 1 ? 1.0f : 0.0f;
+    if (classicT != classicAmt.target)
+        classicAmt.set (classicT, switchFade);
 
     const float x = pe.get (P::wdXover);
     if (std::abs (x - designedX) > 0.5f)
@@ -68,30 +82,72 @@ void WidthModule::updateControl (const ParamEngine& pe, bool engaged)
     const int newType = pe.choice (P::wdDecorType);
     const int newSeed = pe.choice (P::wdDecorSeed);
     const float newLen = pe.get (P::wdDecorLen);
-    if (newSeed != seed || std::abs (newLen - vndLen) > 0.25f || newType != type)
+    if (type < 0)
     {
-        if (newType == 0)
-            velvet.generate ((uint32_t) newSeed, newLen);
-        else if (newSeed != seed || type != 1)
-            allpass.generate ((uint32_t) newSeed);
-        seed = newSeed;
+        // First control tick after prepare: build both engines, no fades.
+        velvet.generate ((uint32_t) newSeed, newLen, false);
+        allpass.generate ((uint32_t) newSeed, false);
+        seed = apSeed = newSeed;
         vndLen = newLen;
         type = newType;
+        typeFade.reset (type == 0 ? 0.0f : 1.0f);
+        monoAmt.reset (monoT);
+        classicAmt.reset (classicT);
     }
-    useVelvet = type == 0;
+    else if (newType != type)
+    {
+        // Engine switch: the incoming engine starts clean (unless a quick
+        // switch-back finds it still sounding) and is cross-faded in.
+        if (newType == 0 && typeFade.cur >= 1.0f)
+            velvet.reset();
+        else if (newType == 1 && typeFade.cur <= 0.0f)
+            allpass.reset();
+        type = newType;
+        typeFade.set (type == 0 ? 0.0f : 1.0f, (int) (0.05 * fs));
+    }
+
+    // A sequence is regenerated only once the previous cross-fade has ended:
+    // a gliding Velvet Length (250 ms smoothing) then steps through complete
+    // 50 ms fades instead of restarting one every tick (which crackled).
+    const bool velvetHeard = typeFade.cur < 1.0f || typeFade.target < 1.0f;
+    const bool allpassHeard = typeFade.cur > 0.0f || typeFade.target > 0.0f;
+    if ((newSeed != seed || std::abs (newLen - vndLen) > 0.25f) && ! velvet.fading())
+    {
+        velvet.generate ((uint32_t) newSeed, newLen, velvetHeard);
+        seed = newSeed;
+        vndLen = newLen;
+    }
+    if (newSeed != apSeed && ! allpass.fading())
+    {
+        allpass.generate ((uint32_t) newSeed, allpassHeard);
+        apSeed = newSeed;
+    }
 }
 
 void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) noexcept
 {
     if (enable.idle())
+    {
+        wasIdle = true;
         return;
+    }
+    if (wasIdle)
+    {
+        resetState();
+        wasIdle = false;
+    }
 
     for (int i = 0; i < n; ++i)
     {
         const float inL = L[i], inR = R[i];
         float l = inL, r = inR;
-        if (monoIn)
-            l = r = 0.5f * (l + r);
+        const float mi = monoAmt.next();
+        if (mi > 0.0f)
+        {
+            const float c = 0.5f * (l + r);
+            l += mi * (c - l);
+            r += mi * (c - r);
+        }
 
         float m, s;
         toMS (l, r, m, s);
@@ -111,14 +167,25 @@ void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) no
             lfoPhase -= 1.0f;
         const float detuneMs = haasDetune * 0.35f * std::sin (kTwoPi * lfoPhase);
         const float dSamp = std::max (1.0f, msToSamples (std::max (0.0f, tMs + detuneMs), fs));
-        if (ha > 0.0f && ! classicHaas)
-            s += ha * haasHP.processHP (midLine.readHermite (dSamp));
+        const float ca = classicAmt.next();
+        if (ha > 0.0f && ca < 1.0f)
+            s += ha * (1.0f - ca) * haasHP.processHP (midLine.readHermite (dSamp));
 
         // Decorrelation of the mid, injected into the side; ducked on attacks.
         const float da = decorAmt.next();
         const float tr = an[i].transient;
         guard = tr > guard ? tr : tr + guardRel * (guard - tr);
-        const float d = useVelvet ? velvet.process (m) : allpass.process (m);
+        const float tf = typeFade.next();
+        float d;
+        if (tf <= 0.0f)
+            d = velvet.process (m);
+        else if (tf >= 1.0f)
+            d = allpass.process (m);
+        else
+        {
+            const float dv = velvet.process (m);
+            d = dv + tf * (allpass.process (m) - dv);
+        }
         if (da > 0.0f)
             s += da * (1.0f - protect * guard) * decorHP.processHP (d);
 
@@ -127,8 +194,8 @@ void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) no
 
         // Classic Haas: the right channel is delayed (not mono-safe).
         rightLine.push (r);
-        if (ha > 0.0f && classicHaas)
-            r += ha * (rightLine.readHermite (dSamp) - r);
+        if (ha > 0.0f && ca > 0.0f)
+            r += ha * ca * (rightLine.readHermite (dSamp) - r);
 
         const float f = enable.next() * mix.next();
         L[i] = inL + f * (l - inL);

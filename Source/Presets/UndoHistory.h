@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "StateProps.h"
 
 namespace colossus
 {
@@ -8,6 +9,10 @@ namespace colossus
 // Snapshots are taken around UI gestures and discrete actions (preset load,
 // A/B switch) instead of recording every parameter write, so host automation
 // never floods the history.
+//
+// Session settings (Bypass, Oversampling) are not part of a sound: a preset
+// load, an A/B switch or an undo never changes them, and toggling them is not
+// an edit (snapshots hold their defaults; apply() leaves them alone).
 class UndoHistory
 {
 public:
@@ -18,10 +23,13 @@ public:
         bool sameAs (const State& o) const noexcept;
     };
 
-    explicit UndoHistory (juce::AudioProcessorValueTreeState& state) : apvts (state) {}
+    UndoHistory (juce::AudioProcessorValueTreeState& state, StateProps& properties) : apvts (state), props (properties) {}
+    StateProps& stateProps() noexcept { return props; }
+    const StateProps& stateProps() const noexcept { return props; }
 
     State capture() const;
     void apply (const State&);
+    static bool isSessionParameter (const juce::AudioProcessorParameter&);
 
     void beginGesture();
     void endGesture();
@@ -35,6 +43,7 @@ public:
 
 private:
     juce::AudioProcessorValueTreeState& apvts;
+    StateProps& props;
     std::vector<State> undoStack, redoStack;
     State before;
     bool inGesture = false;

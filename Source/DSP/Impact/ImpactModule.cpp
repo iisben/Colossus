@@ -67,7 +67,19 @@ SpaceImpactControl ImpactModule::spaceControl() const noexcept
 void ImpactModule::process (float* L, float* R, int n, const AnalysisView& an) noexcept
 {
     if (! engaged && amp < 1.0e-6f && boostEnv < 1.0e-6f && duckEnv < 1.0e-6f)
+    {
+        // Idle: keep the detector's level history current, so switching
+        // IMPACT on during a sustained passage does not read stale (silent)
+        // history and fire a false hit.
+        for (int i = 0; i < n; ++i)
+        {
+            lvlRing[(size_t) ringPos] = an[i].level;
+            ringPos = (ringPos + 1) & ringMask;
+        }
+        sinceHit = std::min (sinceHit + n, 1 << 30);
+        armed = true;
         return;
+    }
 
     for (int i = 0; i < n; ++i)
     {
@@ -76,7 +88,8 @@ void ImpactModule::process (float* L, float* R, int n, const AnalysisView& an) n
         const float past = lvlRing[(size_t) ((ringPos - lookBack) & ringMask)];
         lvlRing[(size_t) ringPos] = f.level;
         ringPos = (ringPos + 1) & ringMask;
-        ++sinceHit;
+        if (sinceHit < (1 << 30))
+            ++sinceHit;   // saturates: hours without a hit must not overflow
         bool hit = false;
         if (engaged)
         {

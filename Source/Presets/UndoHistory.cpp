@@ -1,7 +1,15 @@
 #include "UndoHistory.h"
+#include "Params/ParamDefs.h"
 
 namespace colossus
 {
+bool UndoHistory::isSessionParameter (const juce::AudioProcessorParameter& p)
+{
+    if (auto* wid = dynamic_cast<const juce::AudioProcessorParameterWithID*> (&p))
+        return wid->paramID == spec (P::bypass).key || wid->paramID == spec (P::osMode).key;
+    return false;
+}
+
 bool UndoHistory::State::sameAs (const State& o) const noexcept
 {
     if (values.size() != o.values.size() || name != o.name || userIR != o.userIR)
@@ -18,9 +26,9 @@ UndoHistory::State UndoHistory::capture() const
     const auto& params = apvts.processor.getParameters();
     s.values.reserve ((size_t) params.size());
     for (auto* p : params)
-        s.values.push_back (p->getValue());
-    s.name = apvts.state.getProperty ("presetName", "Init").toString();
-    s.userIR = apvts.state.getProperty ("userIR").toString();
+        s.values.push_back (isSessionParameter (*p) ? p->getDefaultValue() : p->getValue());
+    s.name = props.presetName();
+    s.userIR = props.userIR();
     return s;
 }
 
@@ -30,6 +38,8 @@ void UndoHistory::apply (const State& s)
     for (int i = 0; i < params.size() && i < (int) s.values.size(); ++i)
     {
         auto* p = params[i];
+        if (isSessionParameter (*p))
+            continue;
         const float v = s.values[(size_t) i];
         if (std::abs (p->getValue() - v) > 1.0e-7f)
         {
@@ -38,8 +48,8 @@ void UndoHistory::apply (const State& s)
             p->endChangeGesture();
         }
     }
-    apvts.state.setProperty ("presetName", s.name, nullptr);
-    apvts.state.setProperty ("userIR", s.userIR, nullptr);
+    props.setPresetName (s.name);
+    props.setUserIR (s.userIR);
 }
 
 void UndoHistory::beginGesture()

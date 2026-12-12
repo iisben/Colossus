@@ -49,15 +49,17 @@ void ResonatorBank::reset() noexcept
         }
     for (int i = 0; i < kMaxNotes; ++i)
         noteGain[i] = noteTarget[i];
+    busNorm = busTarget;
 }
 
 void ResonatorBank::set (int rootNote, int chord, float decaySeconds, float brightness) noexcept
 {
     const auto& ch = kChords[std::clamp (chord, 0, kNumChords - 1)];
-    busNorm = 1.0f / std::sqrt ((float) ch.count);
+    busTarget = 1.0f / std::sqrt ((float) ch.count);
     const float b = clamp01 (brightness);
     for (int i = 0; i < kMaxNotes; ++i)
     {
+        const bool wake = i < ch.count && noteGain[i] <= 0.0f && noteTarget[i] <= 0.0f;
         noteTarget[i] = i < ch.count ? 1.0f : 0.0f;
         const int note = rootNote + (i < ch.count ? ch.semis[i] : 0);
         for (int s = 0; s < 2; ++s)
@@ -74,6 +76,12 @@ void ResonatorBank::set (int rootNote, int chord, float decaySeconds, float brig
             const double period = fs / f;
             c.g = (float) std::pow (10.0, -3.0 * period / (std::max (0.05f, decaySeconds) * fs));
             c.inGain = std::sqrt (std::max (1.0e-4f, 1.0f - c.g * c.g));
+            if (wake)
+            {
+                c.line.reset();
+                c.lp = 0.0f;
+                c.d = c.dTarget;
+            }
         }
     }
 }
@@ -102,6 +110,7 @@ void ResonatorBank::process (const float* inL, const float* inR, float* outL, fl
                 (s == 0 ? yl : yr) += noteGain[k] * y;
             }
         }
+        busNorm += std::clamp (busTarget - busNorm, -gainStep, gainStep);
         outL[i] += busNorm * yl;
         outR[i] += busNorm * yr;
     }

@@ -32,15 +32,18 @@ public:
         prevValid = false;
     }
 
-    // Regenerates the sequences (crossfades from the previous ones).
-    void generate (uint32_t seed, float lengthMs, int numTaps = 30) noexcept
+    // Regenerates the sequences (crossfades from the previous ones unless
+    // `crossfade` is false).  Callers wait for fading() to clear before the
+    // next call: restarting a fade mid-way would jump the output.
+    void generate (uint32_t seed, float lengthMs, bool crossfade = true, int numTaps = 30) noexcept
     {
         prev = cur;
         prevValid = curValid;
         build (cur, seed, lengthMs, std::min (numTaps, kMaxTaps));
         curValid = true;
-        fade = prevValid ? 0.0f : 1.0f;
+        fade = (prevValid && crossfade) ? 0.0f : 1.0f;
     }
+    bool fading() const noexcept { return fade < 1.0f; }
 
     float process (float x) noexcept
     {
@@ -140,7 +143,7 @@ public:
         for (auto& st : pb) st.reset();
         fade = 1.0f;
     }
-    void generate (uint32_t seed) noexcept
+    void generate (uint32_t seed, bool crossfade = true) noexcept
     {
         pa = a;
         pb = b;
@@ -153,9 +156,10 @@ public:
             a[(size_t) k].set (fa, 0.6f + 2.4f * rng.uni(), fs);
             b[(size_t) k].set (fb, 0.6f + 2.4f * rng.uni(), fs);
         }
-        fade = generated ? 0.0f : 1.0f;
+        fade = (generated && crossfade) ? 0.0f : 1.0f;
         generated = true;
     }
+    bool fading() const noexcept { return fade < 1.0f; }
     float process (float x) noexcept
     {
         float ya = x, yb = x;

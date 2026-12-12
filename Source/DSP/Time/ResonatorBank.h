@@ -11,7 +11,9 @@ namespace colossus
 // from the decay time (g = 10^(-3 T / T60)), and a soft clip in the loop so a
 // resonance driven exactly on pitch saturates instead of running away.
 // L and R combs are detuned -/+1.5 cents for a slow, wide beating.
-// Root / chord changes glide the delay (30 ms) instead of jumping.
+// Root / chord changes glide the delay (30 ms) instead of jumping; notes and
+// the 1/sqrt(notes) bus normalisation fade over 50 ms, and a note that comes
+// back starts from a silent comb (not the resonance it held when it stopped).
 class ResonatorBank
 {
 public:
@@ -31,6 +33,6 @@ private:
     double fs = 48000.0;
     Comb comb[2][kMaxNotes];
     float noteGain[kMaxNotes] {}, noteTarget[kMaxNotes] {};
-    float glide = 0.0f, gainStep = 0.0f, busNorm = 1.0f;
+    float glide = 0.0f, gainStep = 0.0f, busNorm = 1.0f, busTarget = 1.0f;
 };
 } // namespace colossus
