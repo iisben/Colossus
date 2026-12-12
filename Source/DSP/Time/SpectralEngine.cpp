@@ -24,9 +24,22 @@ const std::array<float, 2 * kPhases>& phaseTable()
     return table;
 }
 
-// Hann analysis x Hann synthesis at 75 % overlap with random phases: output
-// variance = sigma^2 * mean(w^2) * sum_overlap(w^2) = 0.375 * 1.5 -> 0.75 rms.
-constexpr float kNorm = 1.0f / 0.75f;
+// Hann analysis x Hann synthesis at 75 % overlap.  Random phases: output
+// variance = sigma^2 * mean(w^2) * sum_overlap(w^2) = 0.375 * 1.5.  Running
+// phases: the amplitudes add up, sum_overlap(w^2) = 1.5.
+constexpr float kRandomPower = 0.5625f, kRunningPower = 2.25f;
+constexpr int kOverlap = 4, kStepsPerFrame = 3, kGapsPerHop = 20;
+constexpr float kDriftLive = 0.10f, kDriftFrozen = 0.04f;   // of a running phase, turns per frame
+
+// Share of the energy under a Hann window that lies in its last `x` (0..1).
+float energyUnder (float x) noexcept
+{
+    const float a = kTwoPi * x;
+    return (0.375f * x - std::sin (a) / (2.0f * kTwoPi) + std::sin (2.0f * a) / (16.0f * kTwoPi)) / 0.375f;
+}
+
+// Random numbers do not need to be wrapped: the table index is masked.
+int tableIndex (float turns) noexcept { return (int) std::floor (turns * (float) kPhases) & (kPhases - 1); }
 } // namespace
 
 void SpectralEngine::prepare (double sampleRate, int maxOrd, float stagger)
@@ -38,18 +51,23 @@ void SpectralEngine::prepare (double sampleRate, int maxOrd, float stagger)
     for (int o = 0; o <= maxOrder; ++o)
         ffts.push_back (o >= kMinOrder ? std::make_unique<juce::dsp::FFT> (o) : nullptr);
     const int maxN = 1 << maxOrder;
-    for (auto* v : { &ringL, &ringR, &olaL, &olaR, &work, &workR })
+    for (auto* v : { &ringL, &ringR, &olaL, &olaR })
         v->assign ((size_t) (2 * maxN), 0.0f);
+    timeBuf.assign ((size_t) maxN, {});
+    freqBuf.assign ((size_t) maxN, {});
     // Hann window for the largest order; smaller orders decimate it exactly
     // (w_o[j] = w_max[j << (maxOrder - o)]), so changing the window size never
     // recomputes a table on the audio thread.
     window.assign ((size_t) maxN, 0.0f);
     for (int i = 0; i < maxN; ++i)
         window[(size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPiD * (double) i / (double) maxN));
-    avg.assign ((size_t) (maxN / 2 + 1), 0.0f);
-    held.assign ((size_t) (maxN / 2 + 1), 0.0f);
-    frozen.assign ((size_t) (maxN / 2 + 1), 0.0f);
+    for (auto* side : { &avg, &before, &held, &frozen, &play, &fresh })
+        for (int c = 0; c < 2; ++c)
+            side[0][c].assign ((size_t) (maxN / 2 + 1), 0.0f);
+    for (auto* v : { &mag, &jitter, &phase, &oldPhase, &offset, &oldOffset, &advance })
+        v->assign ((size_t) (maxN / 2 + 1), 0.0f);
     bandW.assign ((size_t) (maxN / 2 + 1), 1.0f);
+    attacks.prepare (fs);
     (void) phaseTable();
     setOrder (std::min (13, maxOrder));
     reset();
@@ -59,10 +77,10 @@ void SpectralEngine::setOrder (int newOrder) noexcept
 {
     order = std::clamp (newOrder, kMinOrder, maxOrder);
     N = 1 << order;
-    H = N / 4;
+    H = N / kOverlap;
     mask = 2 * N - 1;
     wShift = maxOrder - order;
-    stepGap = std::max (1, H / 8);
+    stepGap = std::max (1, H / kGapsPerHop);
     stepOffset = (int) (staggerFrac * (float) stepGap * 0.9f);
     updateBandWeights();
     setControl (sustain, freezeTarget, spread);
@@ -76,12 +94,19 @@ void SpectralEngine::reset() noexcept
     const auto ringLen = (size_t) (2 * N), bins = (size_t) (N / 2 + 1);
     for (auto* v : { &ringL, &ringR, &olaL, &olaR })
         std::fill_n (v->begin(), ringLen, 0.0f);
-    for (auto* v : { &avg, &held, &frozen })
+    for (auto* side : { &avg, &before, &held, &frozen })
+        for (int c = 0; c < 2; ++c)
+            std::fill_n (side[0][c].begin(), bins, 0.0f);
+    for (auto* v : { &phase, &offset })
         std::fill_n (v->begin(), bins, 0.0f);
     t = frameT = 0;
     step = 0;
     freezeAmt = 0.0f;
-    captured = false;
+    captured = freezeNow = false;
+    attacks.reset();
+    stillThere = 0.0f;
+    attackT = -1;
+    attackNew = bringIn = false;
     rng.seed (0x7f4a7c15u);
 }
 
@@ -110,7 +135,7 @@ void SpectralEngine::updateBandWeights() noexcept
         k1 = std::clamp ((int) std::ceil (corner * edge / binHz) + 1, 0, half);
     };
 
-    std::fill_n (bandW.begin(), half + 1, kNorm);
+    std::fill_n (bandW.begin(), half + 1, 1.0f);
     if (loHz > 0.0f)
     {
         int k0 = 0, k1 = 0;
@@ -155,98 +180,247 @@ void SpectralEngine::process (const float* inL, const float* inR, float* outL, f
         outL[i] += olaL[o];
         outR[i] += olaR[o];
         olaL[o] = olaR[o] = 0.0f;
+        if (attacks.push (inL[i] * inL[i] + inR[i] * inR[i], N / 2))
+        {
+            attackT = std::max ((int64_t) 0, t - attacks.lookBack());
+            attackNew = true;
+        }
         ++t;
         if (t - frameT >= H)
         {
             frameT = t;
             step = 1;
+            freezeNow = freezeTarget;
+            stillThere = attacks.stillThere();
         }
     }
     // Step s of the current frame runs (s - 1) gaps (+ this engine's stagger)
     // after the frame boundary.
-    if (step > 0 && t - frameT >= (int64_t) (step - 1) * stepGap + stepOffset)
+    while (step > 0 && t - frameT >= (int64_t) (step - 1) * stepGap + stepOffset)
         runStep();
 }
 
 void SpectralEngine::runStep() noexcept
 {
     auto& fft = *ffts[(size_t) order];
-    const int half = N / 2;
-    const int64_t start = frameT - N;
-    switch (step)
+    if (step == 1)        // both sides in one complex buffer
     {
-        case 1:   // left: gather the frame, window, forward FFT
-        case 2:   // right
+        const int64_t start = frameT - N;
+        for (int j = 0; j < N; ++j)
         {
-            auto& ring = step == 1 ? ringL : ringR;
-            auto& buf = step == 1 ? work : workR;
-            for (int j = 0; j < N; ++j)
-                buf[(size_t) j] = ring[(size_t) ((start + j) & mask)] * window[(size_t) j << wShift];
-            std::fill (buf.begin() + N, buf.begin() + 2 * N, 0.0f);
-            fft.performRealOnlyForwardTransform (buf.data(), true);
-            ++step;
-            break;
+            const auto o = (size_t) ((start + j) & mask);
+            const float w = window[(size_t) j << wShift];
+            timeBuf[(size_t) j] = { ringL[o] * w, ringR[o] * w };
         }
-        case 3:   // smear (sustain), freeze, random phases
+    }
+    else if (step == 2)
+        fft.perform (timeBuf.data(), freqBuf.data(), false);
+    else if (step == 3)
+        analyse();
+    else
+    {
+        const int back = (step - 4) / kStepsPerFrame, part = (step - 4) % kStepsPerFrame;
+        if (part == 0)
+            fillSpectrum (back);
+        else if (part == 1)
+            fft.perform (freqBuf.data(), timeBuf.data(), true);
+        else
         {
-            if (freezeTarget && ! captured)
+            overlapAdd (back);
+            if (back == (bringIn ? kOverlap - 1 : 0))
             {
-                std::copy (held.begin(), held.begin() + half + 1, frozen.begin());
-                captured = true;
+                step = 0;
+                return;
             }
-            freezeAmt = freezeTarget ? std::min (1.0f, freezeAmt + freezeStep) : std::max (0.0f, freezeAmt - freezeStep);
-            if (! freezeTarget && freezeAmt <= 0.0f)
-                captured = false;
+        }
+    }
+    ++step;
+}
 
-            const auto& tab = phaseTable();
-            const int spreadRange = (int) (spread * (float) kPhases);
-            for (int k = 0; k <= half; ++k)
-            {
-                const auto uk = (size_t) k;
-                const float p = 0.5f * (work[2 * uk] * work[2 * uk] + work[2 * uk + 1] * work[2 * uk + 1]
-                                        + workR[2 * uk] * workR[2 * uk] + workR[2 * uk + 1] * workR[2 * uk + 1]);
-                avg[uk] += avgCoef * (p - avg[uk]);
-                held[uk] = std::max (avg[uk], rel * held[uk]);
-                const float pw = held[uk] + freezeAmt * (frozen[uk] - held[uk]);
-                const float a = std::sqrt (pw) * bandW[uk] * levelCorr;
-                const int idx = (int) (rng.next() & (kPhases - 1));
-                const int dR = spreadRange > 0 ? (int) (rng.next() % (uint32_t) (spreadRange + 1)) - spreadRange / 2 : 0;
-                const int idxR = (idx + dR) & (kPhases - 1);
-                work[2 * uk] = a * tab[(size_t) (2 * idx)];
-                work[2 * uk + 1] = a * tab[(size_t) (2 * idx + 1)];
-                workR[2 * uk] = a * tab[(size_t) (2 * idxR)];
-                workR[2 * uk + 1] = a * tab[(size_t) (2 * idxR + 1)];
-            }
-            // DC and Nyquist must stay real.
-            work[1] = workR[1] = 0.0f;
-            work[(size_t) (2 * half + 1)] = workR[(size_t) (2 * half + 1)] = 0.0f;
-            step = 4;
-            break;
-        }
-        case 4:
-            fft.performRealOnlyInverseTransform (work.data());
-            step = 5;
-            break;
-        case 5:
-            fft.performRealOnlyInverseTransform (workR.data());
-            step = 6;
-            break;
-        case 6:   // synthesis window + overlap-add, one hop after the frame
+void SpectralEngine::analyse() noexcept
+{
+    const int half = N / 2;
+    if (freezeNow && ! captured)
+    {
+        for (int c = 0; c < 2; ++c)
+            std::copy_n (held[c].begin(), half + 1, frozen[c].begin());
+        captured = true;
+    }
+    freezeAmt = freezeNow ? std::min (1.0f, freezeAmt + freezeStep) : std::max (0.0f, freezeAmt - freezeStep);
+    if (! freezeNow && freezeAmt <= 0.0f)
+        captured = false;
+
+    // How far the last attack reaches into this frame.  The first hop is too
+    // little to go by.
+    const int64_t age = frameT - attackT;
+    const bool young = attackT >= 0 && age >= H && age < N;
+    bringIn = young && attackNew;
+    if (bringIn)
+    {
+        attackNew = false;
+        for (int c = 0; c < 2; ++c)
+            std::copy_n (avg[c].begin(), half + 1, before[c].begin());
+    }
+    // (A short hit that has died away by now does not fill the rest.)
+    const float share = young ? 1.0f + stillThere * (1.0f / energyUnder ((float) age / (float) N) - 1.0f) : 1.0f;
+
+    const auto power = [] (float re, float im) { return 0.25f * (re * re + im * im); };
+    for (int c = 0; c < 2; ++c)
+    {
+        float* __restrict a = avg[c].data();
+        float* __restrict h = held[c].data();
+        float* __restrict pl = play[c].data();
+        float* __restrict fr = fresh[c].data();
+        const float* __restrict b = before[c].data();
+        const float* __restrict fz = frozen[c].data();
+        for (int k = 0; k <= half; ++k)
         {
-            const int64_t base = frameT + H;
-            for (int j = 0; j < N; ++j)
+            const auto& x = freqBuf[(size_t) k];
+            const auto& y = freqBuf[(size_t) ((N - k) & (N - 1))];
+            const float p = c == 0 ? power (x.real() + y.real(), x.imag() - y.imag()) : power (x.imag() + y.imag(), x.real() - y.real());
+            const float was = std::max (a[k], rel * h[k]);
+            float now = p;
+            if (young)
             {
-                const auto o = (size_t) ((base + j) & mask);
-                const float w = window[(size_t) j << wShift];
-                olaL[o] += w * work[(size_t) j];
-                olaR[o] += w * workR[(size_t) j];
+                now = b[k] + std::min (8.0f * p, std::max (0.0f, p - 1.5f * b[k]) * share);
+                // The estimates are played; what is held follows more slowly, or
+                // every short hit would ring on at its full level.
+                a[k] += avgCoef * ((bringIn ? p : now) - a[k]);
             }
-            step = 0;
-            break;
+            else
+                a[k] += avgCoef * (p - a[k]);
+            h[k] = std::max (a[k], rel * h[k]);
+            const float live = young ? std::max (h[k], now) : h[k];
+            pl[k] = live + freezeAmt * (fz[k] - live);
+            fr[k] = bringIn ? (1.0f - freezeAmt) * std::max (0.0f, live - was) : 0.0f;
         }
-        default:
-            step = 0;
-            break;
+    }
+    findTones();
+}
+
+void SpectralEngine::findTones() noexcept
+{
+    const int half = N / 2;
+    for (int k = 0; k <= half; ++k)
+        mag[(size_t) k] = std::sqrt (play[0][(size_t) k] + play[1][(size_t) k]);
+    std::swap (phase, oldPhase);
+    std::swap (offset, oldOffset);
+    for (int k = 0; k <= half; ++k)
+    {
+        const uint32_t r = rng.next();
+        phase[(size_t) k] = (float) (r & 0xffffu) * (1.0f / 65536.0f);
+        offset[(size_t) k] = spread * ((float) (r >> 16) * (1.0f / 65536.0f) - 0.5f);
+        jitter[(size_t) k] = 1.0f;
+        advance[(size_t) k] = 0.0f;
+    }
+
+    // The spectrum of a tone `d` bins beside bin k under a Hann window is
+    // W(u) = sinc(u) / (1 - u^2), u = distance from the tone.
+    const float drift = kDriftLive + freezeAmt * (kDriftFrozen - kDriftLive);
+    for (int k = 2; k < half - 2; ++k)
+    {
+        const float* m = mag.data() + k;
+        if (! (m[0] > m[-1] && m[0] >= m[1] && m[0] > m[-2] && m[0] > m[2]) || m[0] < 1.0e-7f)
+            continue;
+        const bool up = m[1] > m[-1];
+        const float r = (up ? m[1] : m[-1]) / m[0];
+        const float d = (up ? 1.0f : -1.0f) * std::max (0.0f, (2.0f * r - 1.0f) / (1.0f + r));
+        // sin(pi u) of all five points is +-sin(pi d).
+        const float sn = std::sin (kPi * d) / kPi;
+        const auto shape = [&] (int i) {
+            const float u = (float) i - d;
+            if (std::abs (u) < 1.0e-3f)
+                return 1.0f;
+            if (std::abs (std::abs (u) - 1.0f) < 1.0e-3f)
+                return 0.5f;
+            return ((i & 1) != 0 ? sn : -sn) / (u * (1.0f - u * u));
+        };
+        const float top = m[0] / shape (0);
+        float err = 0.0f, sum = 0.0f;
+        for (int i = -2; i <= 2; ++i)
+        {
+            const float e = m[i] - top * std::abs (shape (i));
+            err += e * e;
+            sum += m[i] * m[i];
+        }
+        const float u = clamp01 ((err / sum - 0.01f) * 10.0f);
+        if (u >= 1.0f)
+            continue;
+
+        const float step = ((float) k + d) / (float) kOverlap;
+        float ph = oldPhase[(size_t) k] + step + drift * (rng.uni() - 0.5f);
+        ph -= std::floor (ph);
+        // (At most a quarter turn apart, or a steady tone could vanish in mono.)
+        const float widest = std::min (0.25f, 0.5f * spread);
+        const float off = std::clamp (oldOffset[(size_t) k] + 0.25f * drift * (rng.uni() - 0.5f), -widest, widest);
+        for (int i = -2; i <= 2; ++i)
+        {
+            phase[(size_t) (k + i)] = ph;
+            offset[(size_t) (k + i)] = off;
+            jitter[(size_t) (k + i)] = u;
+            advance[(size_t) (k + i)] = step;
+        }
+    }
+}
+
+// The spectrum of the current frame (framesBack 0), or of one that would have
+// been played `framesBack` hops ago if the new sound had been there before.
+void SpectralEngine::fillSpectrum (int framesBack) noexcept
+{
+    const int half = N / 2;
+    const auto& tab = phaseTable();
+    const auto& pL = framesBack == 0 ? play[0] : fresh[0];
+    const auto& pR = framesBack == 0 ? play[1] : fresh[1];
+    freqBuf[0] = freqBuf[(size_t) half] = {};
+    for (int k = 1; k < half; ++k)
+    {
+        const auto uk = (size_t) k;
+        const float u = jitter[uk];
+        float ph = phase[uk] + ((k & 1) != 0 ? 0.5f : 0.0f), off = offset[uk], gain = 1.0f / 0.75f;
+        if (u >= 1.0f)
+        {
+            if (framesBack > 0)
+            {
+                ph = rng.uni();
+                off = spread * (rng.uni() - 0.5f);
+            }
+        }
+        else
+        {
+            ph -= (float) framesBack * advance[uk];
+            float together = 1.0f;
+            if (u > 0.0f)
+            {
+                ph += u * (rng.uni() - 0.5f);
+                const float s = std::sin (kPi * u) / (kPi * u);
+                together = s * s;
+            }
+            gain = 1.0f / std::sqrt (kRandomPower + together * (kRunningPower - kRandomPower));
+        }
+        const float a = bandW[uk] * gain;
+        const float l = a * std::sqrt (pL[uk]), r = a * std::sqrt (pR[uk]);
+        const auto iL = (size_t) (2 * tableIndex (ph)), iR = (size_t) (2 * tableIndex (ph + off));
+        const float lr = l * tab[iL], li = l * tab[iL + 1], rr = r * tab[iR], ri = r * tab[iR + 1];
+        freqBuf[uk] = { lr - ri, li + rr };                  // L + jR
+        freqBuf[(size_t) (N - k)] = { lr + ri, rr - li };    // conj (L) + j conj (R)
+    }
+}
+
+// Second window, one hop after the frame.  Of a frame further back only what
+// is still to come is added; it fades in quickly.
+void SpectralEngine::overlapAdd (int framesBack) noexcept
+{
+    const int64_t base = frameT + H - (int64_t) framesBack * H;
+    const int from = framesBack * H;
+    const int fade = framesBack > 0 ? std::min (H / 2, (int) (0.015 * fs)) : 0;
+    for (int j = from; j < N; ++j)
+    {
+        const auto o = (size_t) ((base + j) & mask);
+        float w = window[(size_t) j << wShift];
+        if (j - from < fade)
+            w *= window[(size_t) ((int64_t) (j - from) * (N / 2) / fade) << wShift];
+        olaL[o] += w * timeBuf[(size_t) j].real();
+        olaR[o] += w * timeBuf[(size_t) j].imag();
     }
 }
 } // namespace colossus

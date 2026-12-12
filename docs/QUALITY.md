@@ -13,7 +13,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 | 5 | Saturation, distortion | done |
 | 6 | Bass enhancement | done |
 | 7 | Multiband compression | done |
-| 8 | Stretch, freeze, grains | open |
+| 8 | Stretch, freeze, grains | done |
 | 9 | Presets, full checks, files to listen to | open |
 
 Tools: `ColossusRender` (target in CMake) renders files with any settings; `Tests/QualityTests.cpp` holds the floors that
@@ -202,3 +202,30 @@ Distortion of a held note (dB, lower is better), full depth:
 
 The Weiss comparison is for scale only: the two have different curves and timing. CPU: less than 0.1 % more.
 Attacks on drums come through about 2 dB stronger than before.
+
+## 8. Blur, freeze and grains
+
+What was wrong: random phases made held notes flutter, both sides were mixed into one spectrum so left and right were
+lost, new sounds swelled up over more than a whole window, and grains pitched upwards folded high notes back down.
+
+Now (`Source/DSP/Time/SpectralEngine.h`, `GranularCloud.h`): steady partials keep running at their own frequency with a
+slow drift and only the rest is random; each side keeps its own spectrum; after an attack the level is estimated from the
+part of the window that is filled and the missing overlapping frames are added at once. Grains play both sides, are
+read through a filter that follows their pitch, start exactly on attacks, and line their waves up on held notes.
+
+| | Before | Now |
+|---|---|---|
+| Flutter of a held note, blur or freeze | 5.5 dB | 0.1 dB |
+| Flutter of a held chord | 1.6 dB | 0.5 dB |
+| A note on one side, level against the other side (blur) | 0 dB | 97 dB |
+| New chord within 3 dB of its level, Large window | 272 ms | 135 ms |
+| The same, Colossal window | 928 ms | 428 ms |
+| Noise burst, MultiRes | 103 ms | 58 ms |
+| Grains: flutter of a held note (40 per second, Pan 0) | 4.7 dB | 0.6 dB |
+| Grains: a note on one side, against the other (Pan 0) | 0 dB | 72 dB |
+| Grains: 7 kHz up a fifth, everything else | -40 dB | -75 dB |
+| Grains: 15 kHz up a fifth, what folds back | -16 dB | -54 dB |
+| Grains: attack against what follows (input: 2.6 dB) | 1.2 dB | 2.9 dB |
+
+Drums through the blur come out 2 to 3 dB louder than before, because their hits are no longer averaged away.
+CPU: blur 0.3 % of one core (0.25 % before), default grains 0.4 % (0.3 %), the densest cloud two octaves up 4.7 % (0.7 %).

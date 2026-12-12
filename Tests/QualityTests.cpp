@@ -589,3 +589,140 @@ TEST_CASE ("Mixing LOUDNESS with the plug-in's dry sound leaves no hole", "[qual
         }
     }
 }
+
+namespace
+{
+const ParamMap kTexture = with (kPlain, { { "m_size", 40.0f }, { "tm_on", 1.0f }, { "tm_mix", 100.0f }, { "tm_blur", 0.0f }, { "tm_grain_amt", 0.0f }, { "tm_res_amt", 0.0f } });
+const ParamMap kBlur = with (kTexture, { { "tm_blur", 100.0f } });
+const ParamMap kCloud = with (kTexture, { { "tm_grain_amt", 100.0f }, { "tm_grain_dens", 40.0f }, { "tm_grain_size", 120.0f }, { "tm_grain_rev", 0.0f }, { "tm_grain_pan", 0.0f } });
+
+// How much the level (over 25 ms) moves: standard deviation in dB.
+double flutterDb (const Stereo& b, double from, double to)
+{
+    std::vector<double> v;
+    const int step = sec (0.025, kFs);
+    for (int at = sec (from, kFs); at + step < sec (to, kFs); at += step)
+        v.push_back (toDb (rmsCh (b, 0, at, step)));
+    double mean = 0.0, sum = 0.0;
+    for (double x : v)
+        mean += x / (double) v.size();
+    for (double x : v)
+        sum += (x - mean) * (x - mean) / (double) v.size();
+    return std::sqrt (sum);
+}
+double toneCh (const Stereo& b, int ch, double f, double from, double len)
+{
+    Stereo one (2, b.getNumSamples());
+    for (int c = 0; c < 2; ++c)
+        one.copyFrom (c, 0, b, ch, 0, b.getNumSamples());
+    return toDb (toneLevel (one, kFs, f, sec (from, kFs), sec (len, kFs)));
+}
+// 440 Hz on the left, 660 Hz on the right.
+Stereo leftAndRight (double seconds)
+{
+    auto a = sine (kFs, seconds, 440.0, 0.25f), b = sine (kFs, seconds, 660.0, 0.25f);
+    a.clear (1, 0, a.getNumSamples());
+    b.clear (0, 0, b.getNumSamples());
+    return mixSum (a, b);
+}
+} // namespace
+
+TEST_CASE ("Blur and freeze: held notes stand still, places are kept", "[quality][texture]")
+{
+    for (float mode : { 0.0f, 1.0f })
+        for (float window : { 1.0f, 2.0f, 4.0f })
+        {
+            const auto p = with (kBlur, { { "tm_mode", mode }, { "tm_window", window } });
+            INFO ("mode " << mode << ", window " << window);
+            const auto in = sine (kFs, 8.0, 220.0, 0.25f);
+            const auto tone = renderWith (p, in, { kFs, 256 });
+            const double flutter = flutterDb (tone, 4.0, 7.5);
+            INFO ("flutter " << flutter << " dB");
+            CHECK (flutter < 1.0);
+            CHECK (monoLossDb (tone, sec (4.0, kFs), sec (3.0, kFs)) < 3.5);
+
+            const auto places = renderWith (p, leftAndRight (8.0), { kFs, 256 });
+            CHECK (toneCh (places, 0, 440.0, 4.0, 3.0) - toneCh (places, 1, 440.0, 4.0, 3.0) > 30.0);
+            CHECK (toneCh (places, 1, 660.0, 4.0, 3.0) - toneCh (places, 0, 660.0, 4.0, 3.0) > 30.0);
+
+            // Freeze in the middle of the note, which then stops.
+            RenderOptions o { kFs, 256 };
+            o.onBlock = [] (ColossusAudioProcessor& proc, int start) {
+                if (start >= sec (4.0, kFs) && start < sec (4.0, kFs) + 256)
+                    setParam (proc, "tm_freeze", 1.0f);
+            };
+            auto gone = in;
+            gone.clear (sec (4.6, kFs), gone.getNumSamples() - sec (4.6, kFs));
+            ColossusAudioProcessor proc;
+            setParams (proc, p);
+            const auto frozen = render (proc, gone, o);
+            const double still = flutterDb (frozen, 5.5, 7.5);
+            INFO ("flutter frozen " << still << " dB");
+            CHECK (still < 1.0);
+            CHECK (std::abs (toDb (rmsCh (frozen, 0, sec (6.0, kFs), sec (1.0, kFs)) / rmsCh (tone, 0, sec (6.0, kFs), sec (1.0, kFs)))) < 1.5);
+        }
+}
+
+TEST_CASE ("Blur: a new chord comes up at once, not over a whole window", "[quality][texture]")
+{
+    auto in = mixSum (sine (kFs, 6.0, 220.0, 0.15f), mixSum (sine (kFs, 6.0, 277.2, 0.12f), sine (kFs, 6.0, 329.6, 0.1f)));
+    in.clear (0, sec (2.0, kFs));
+    const double limit[] { 0.0, 0.0, 0.17, 0.0, 0.60 };
+    for (int window : { 2, 4 })
+    {
+        const auto out = renderWith (with (kBlur, { { "tm_window", (float) window } }), in, { kFs, 256 });
+        const double settled = toDb (rmsCh (out, 0, sec (4.5, kFs), sec (1.0, kFs)));
+        const int step = sec (0.005, kFs);
+        int at = sec (2.0, kFs);
+        while (at + 2 * step < out.getNumSamples() && toDb (rmsCh (out, 0, at, 2 * step)) < settled - 4.0)
+            at += step;
+        const double after = at / kFs - 2.0;
+        INFO ("window " << window << ": " << 1000.0 * after << " ms");
+        CHECK (after < limit[window]);
+    }
+}
+
+TEST_CASE ("Grains: no aliasing, places kept, held notes steady", "[quality][texture]")
+{
+    // 15 kHz a fifth up would be 22.5 kHz, 14 kHz an octave up is beyond the top.
+    const double reference = toDb (rmsCh (renderWith (with (kCloud, { { "tm_grain_pitch", 12.0f } }), sine (kFs, 4.0, 5000.0, 0.25f), { kFs, 256 }), 0, sec (2.0, kFs), sec (1.5, kFs)));
+    const double beyond = toDb (rmsCh (renderWith (with (kCloud, { { "tm_grain_pitch", 12.0f } }), sine (kFs, 4.0, 14000.0, 0.25f), { kFs, 256 }), 0, sec (2.0, kFs), sec (1.5, kFs)));
+    INFO ("folded back: " << beyond - reference << " dB");
+    CHECK (beyond - reference < -30.0);
+
+    const auto places = renderWith (kCloud, leftAndRight (5.0), { kFs, 256 });
+    CHECK (toneCh (places, 0, 440.0, 2.5, 2.0) - toneCh (places, 1, 440.0, 2.5, 2.0) > 30.0);
+    CHECK (toneCh (places, 1, 660.0, 2.5, 2.0) - toneCh (places, 0, 660.0, 2.5, 2.0) > 30.0);
+
+    const double flutter = flutterDb (renderWith (kCloud, sine (kFs, 8.0, 220.0, 0.25f), { kFs, 256 }), 3.0, 7.5);
+    INFO ("flutter " << flutter << " dB");
+    CHECK (flutter < 1.5);
+}
+
+TEST_CASE ("Grains: attacks stay crisp", "[quality][texture]")
+{
+    // Dying bursts of noise.  After each start in the cloud: the first 12 ms
+    // against the first 60 ms.  (The bursts themselves: 2.6 dB.)
+    const auto noise = pinkNoise (kFs, 6.0, 0.15f, 4);
+    auto in = makeBuffer (6.0, kFs);
+    for (int hit = 0; hit < 12; ++hit)
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < sec (0.2, kFs); ++i)
+                in.setSample (ch, sec (0.5 * hit + 0.1, kFs) + i, noise.getSample (ch, sec (0.5 * hit, kFs) + i) * std::exp (-(float) i / 2400.0f));
+    const auto out = renderWith (with (kCloud, { { "tm_grain_dens", 18.0f }, { "tm_grain_size", 250.0f } }), in, { kFs, 256 });
+    const int s = sec (0.002, kFs);
+    double sum = 0.0;
+    int starts = 0;
+    for (int at = sec (1.0, kFs); at + 40 * s < out.getNumSamples(); at += s)
+    {
+        const double now = rmsCh (out, 0, at + s, 2 * s);
+        if (now < 0.01 || now < 4.0 * rmsCh (out, 0, at - s, s))
+            continue;
+        sum += toDb (rmsCh (out, 0, at + s, 6 * s) / rmsCh (out, 0, at + s, 30 * s));
+        ++starts;
+        at += 40 * s;
+    }
+    INFO (starts << " starts, on average " << sum / std::max (1, starts) << " dB over what follows");
+    CHECK (starts >= 10);
+    CHECK (sum / std::max (1, starts) > 1.8);
+}
