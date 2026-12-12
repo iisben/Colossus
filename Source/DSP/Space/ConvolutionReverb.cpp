@@ -60,7 +60,7 @@ std::vector<float> resample (const float* x, int n, double ratio, int len)
 }
 } // namespace
 
-std::unique_ptr<ConvolutionReverb::Kernel> ConvolutionReverb::buildKernel (const juce::AudioBuffer<float>& ir, double irRate, double rate)
+std::unique_ptr<ConvolutionReverb::Kernel> ConvolutionReverb::buildKernel (const juce::AudioBuffer<float>& ir, double irRate, double rate, float gain)
 {
     auto k = std::make_unique<Kernel>();
     k->B = blockSizeFor (rate);
@@ -98,12 +98,12 @@ std::unique_ptr<ConvolutionReverb::Kernel> ConvolutionReverb::buildKernel (const
                 x[c][(size_t) (len - fade + i)] *= 0.5f + 0.5f * std::cos (juce::MathConstants<float>::pi * (float) i / (float) fade);
     }
     // Energy normalisation (the same gain for all paths keeps the IR's balance):
-    // unit power at both inputs gives unit power at the outputs, on average.
+    // unit power at both inputs gives unit power at the outputs, on average, times `gain`.
     double e = 0.0;
     for (int c = 0; c < paths; ++c)
         for (int i = 0; i < len; ++i)
             e += (double) x[c][(size_t) i] * x[c][(size_t) i];
-    const float g = e > 1.0e-20 ? (float) (1.0 / std::sqrt (0.5 * e)) : 0.0f;
+    const float g = e > 1.0e-20 ? gain * (float) (1.0 / std::sqrt (0.5 * e)) : 0.0f;
 
     // The head, then partition spectra: short ones up to 16 B, long ones behind.
     const int longB = kLong * B, longFrom = 2 * longB;

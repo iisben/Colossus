@@ -49,7 +49,7 @@ public:
 
     static constexpr float kMaxSeconds = 12.0f;
     static int blockSizeFor (double fs) noexcept;
-    static std::unique_ptr<Kernel> buildKernel (const juce::AudioBuffer<float>& ir, double irRate, double fs);
+    static std::unique_ptr<Kernel> buildKernel (const juce::AudioBuffer<float>& ir, double irRate, double fs, float gain = 1.0f);
 
     ConvolutionReverb() = default;
     ~ConvolutionReverb();

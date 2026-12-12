@@ -173,6 +173,10 @@ Measurements, before and after, are in [docs/QUALITY.md](docs/QUALITY.md). The d
 - Bass: partials are tracked one by one and the old whole-band method carries only the attack. A pure tracker would start late; the old method alone makes products between the notes.
 - Compression: the level is averaged over windows that cancel the ripple of a low note. Plain longer attack times would also have lowered the distortion, but let the hits through.
 - Blur: only partials that are clearly tonal keep their phase; the side-to-side angle of these is limited to a quarter turn, so that a mono sum never cancels them.
-- The five built-in spaces stay computed models. Nothing recorded was downloaded; the candidates and their licences are listed in QUALITY.md.
+- The five computed spaces stay, and four recorded ones were added (Sonic Palimpsest, University of Kent, CC BY 4.0). The licence needs a credit: manual, README, `Assets/Spaces/LICENSE.txt` and the tooltip of the Impulse menu.
+- The recorded spaces come after "User" in the list, because sessions store the number. The menu shows them first, under headings. Host automation stores a 0-1 position, so automation of Impulse lands on a different space.
+- The prepared recordings are in the repository (4.5 MB); the original download (31 MB) is not. Its address and checksum are in the licence file, and `tools/Spaces/prepare_spaces.py` repeats every step from it.
+- True stereo from two recordings of one place instead of a mirrored copy: the two are independent (correlation 0.1), as two positions in a real room are. Where a place had only one good recording, it was left out.
+- Recording noise is replaced by a falling tail instead of being faded out: a fade shortens the decay, and the noise would be heard behind every quiet passage.
 - High Decay makes up for only half the energy that the highs lose. Full compensation made a darker setting start brighter.
 - FFT tables are shared by all modules and instances. Making them anew in every `prepare()` cost 2.5 MB that macOS did not take back each time.

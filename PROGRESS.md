@@ -258,8 +258,10 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
 - Measurements, before and after: [docs/QUALITY.md](docs/QUALITY.md). Decisions: DECISIONS.md, "Sound quality".
 - Verified: 145 test cases pass; pluginval strictness 10 and a full Plug-in Bench run pass on the VST3 in the build
   folder. Default preset 2.0 % of one core, worst preset 8.5 %, latency 9.0 ms at 48 kHz.
-- Open: a listening pass (nobody has heard it yet), recorded spaces for the convolution (needs a choice of sources), the
-  Audio Unit checks (need an installed build). Nothing was installed or pushed.
+- Added the same day: four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) from the Sonic Palimpsest
+  library, CC BY 4.0, prepared by `tools/Spaces/prepare_spaces.py`; the Impulse menu has headings. 147 test cases pass.
+- Open: a listening pass (nobody has heard it yet), the Audio Unit checks (need an installed build). Nothing was installed
+  or pushed.
 
 ## Milestones
 

@@ -55,7 +55,12 @@ add_custom_command(
     COMMENT "Generating factory impulse responses"
     VERBATIM)
 add_custom_target(ColossusGenerateIRs DEPENDS ${COLOSSUS_IR_FILES})
-juce_add_binary_data(ColossusIRData HEADER_NAME ColossusIRData.h NAMESPACE ColossusIRs SOURCES ${COLOSSUS_IR_FILES})
+# Recorded spaces, prepared by tools/Spaces/prepare_spaces.py (credit and licence: Assets/Spaces/LICENSE.txt).
+set(COLOSSUS_RECORDED_IRS)
+foreach(ir CoveredSlip YarnStore Submarine Shelter)
+    list(APPEND COLOSSUS_RECORDED_IRS ${CMAKE_CURRENT_SOURCE_DIR}/Assets/Spaces/IR_${ir}.wav)
+endforeach()
+juce_add_binary_data(ColossusIRData HEADER_NAME ColossusIRData.h NAMESPACE ColossusIRs SOURCES ${COLOSSUS_IR_FILES} ${COLOSSUS_RECORDED_IRS})
 add_dependencies(ColossusIRData ColossusGenerateIRs)
 
 # ---------------------------------------------------------------------------

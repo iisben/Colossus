@@ -38,8 +38,12 @@ scripts/build.sh
 Builds everything into `build/` (Release, universal plug-ins, ad-hoc signed). Only errors and warnings are printed; the
 full log is `logs/build.log`. Pass target names to build less, e.g. `scripts/build.sh Colossus_VST3`.
 
-The five factory impulse responses (Cathedral, Silo, Tunnel, Canyon, Void) are generated at build time by
-`tools/IRGen` and embedded in the binary. No third-party samples or IRs are used.
+Nine impulse responses are embedded in the binary. Five (Cathedral, Silo, Tunnel, Canyon, Void) are generated at build
+time by `tools/IRGen`. Four (Covered Slip, Yarn Store, Submarine, Shelter) are recordings in `Assets/Spaces`, adapted from
+the [Sonic Palimpsest Impulse Response library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/), © 2022
+Sonic Palimpsest team, University of Kent, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+`tools/Spaces/prepare_spaces.py` makes them from the original download; the build does not need it. **The credit has to
+stay** in the manual and in the tooltip of the Impulse menu (`Assets/Spaces/LICENSE.txt`).
 
 ## Install
 

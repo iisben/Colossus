@@ -152,15 +152,82 @@ TEST_CASE ("A new kernel counts from the first sample of a start", "[conv]")
 
 TEST_CASE ("Factory impulse responses are embedded and decode", "[conv]")
 {
-    for (int i = 0; i < colossus::IRLibrary::kNumFactory; ++i)
+    for (int i = 0; i < colossus::IRLibrary::kNumChoices; ++i)
     {
+        if (! colossus::IRLibrary::isFactory (i))
+            continue;
         juce::AudioBuffer<float> ir;
         double rate = 0.0;
         INFO (colossus::IRLibrary::factoryName (i));
         REQUIRE (colossus::IRLibrary::loadFactory (i, ir, rate));
         CHECK (rate == 48000.0);
         CHECK (ir.getNumChannels() == 4);
-        CHECK (ir.getNumSamples() > sec (4.0, rate));
+        CHECK (ir.getNumSamples() > sec (colossus::IRLibrary::isRecorded (i) ? 1.5 : 4.0, rate));
+    }
+    // Sessions store the number: what existed keeps its place, and the list and the library agree.
+    ColossusAudioProcessor p;
+    auto* list = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter ("c_ir"));
+    REQUIRE (list != nullptr);
+    REQUIRE (list->choices.size() == colossus::IRLibrary::kNumChoices);
+    CHECK (list->choices[4] == "Void");
+    CHECK (colossus::IRLibrary::kUserIndex == 5);
+    for (int i = 0; i < list->choices.size(); ++i)
+        CHECK (list->choices[i] == colossus::IRLibrary::factoryName (i));
+}
+
+TEST_CASE ("Recorded spaces: no noise under the tail, balanced, and safe in mono", "[conv][quality]")
+{
+    for (int i = 0; i < colossus::IRLibrary::kNumChoices; ++i)
+    {
+        if (! colossus::IRLibrary::isRecorded (i))
+            continue;
+        juce::AudioBuffer<float> ir;
+        double fs = 0.0;
+        REQUIRE (colossus::IRLibrary::loadFactory (i, ir, fs));
+        const int n = ir.getNumSamples();
+        auto level = [&] (int from, int count, double hz) {   // above hz, all paths, dB
+            double e = 0.0;
+            for (int c = 0; c < 4; ++c)
+            {
+                double low = 0.0;
+                const double a = std::exp (-juce::MathConstants<double>::twoPi * hz / fs);
+                for (int k = std::max (0, from - 2000); k < from + count; ++k)
+                {
+                    const double x = ir.getSample (c, k);
+                    low = x + a * (low - x);
+                    if (k >= from)
+                        e += (x - low) * (x - low);
+                }
+            }
+            return 10.0 * std::log10 (e / count + 1e-20);
+        };
+        // Recording noise would stop the highs from falling.
+        const int w = sec (0.1, fs);
+        const double start = level (sec (0.01, fs), w, 6000.0), late = level (4 * n / 5, w, 6000.0);
+        // Both inputs, both outputs.
+        double e[4], lr = 0.0, l2 = 0.0, r2 = 0.0;
+        for (int c = 0; c < 4; ++c)
+        {
+            e[c] = 0.0;
+            for (int k = 0; k < n; ++k)
+                e[c] += (double) ir.getSample (c, k) * ir.getSample (c, k);
+        }
+        for (int k = 0; k < n; ++k)   // a mono sound: the sides must not cancel
+        {
+            const double l = (double) ir.getSample (0, k) + ir.getSample (2, k), r = (double) ir.getSample (1, k) + ir.getSample (3, k);
+            lr += l * r;
+            l2 += l * l;
+            r2 += r * r;
+        }
+        const double outputs = 10.0 * std::log10 ((e[0] + e[2]) / (e[1] + e[3])), inputs = 10.0 * std::log10 ((e[0] + e[1]) / (e[2] + e[3]));
+        INFO (colossus::IRLibrary::factoryName (i) << ": highs " << start << " dB, near the end " << late << "; left/right " << outputs << ", inputs " << inputs
+                                                   << " dB; correlation " << lr / std::sqrt (l2 * r2));
+        CHECK (late < start - 55.0);
+        CHECK (std::abs (outputs) < 0.3);
+        CHECK (std::abs (inputs) < 0.5);
+        CHECK (lr / std::sqrt (l2 * r2) > 0.0);
+        CHECK (e[0] > e[1]);
+        CHECK (e[3] > e[2]);
     }
 }
 
@@ -168,10 +235,12 @@ TEST_CASE ("SPACE convolution: each factory space rings, decays and keeps latenc
 {
     const double fs = 48000.0;
     auto in = impulse (fs, 8.0, 0.5f, 0.1);
-    const double expectRt[5] = { 5.1, 6.7, 3.3, 3.1, 8.1 };   // broadband EDC of the generated IRs
+    const double expectRt[colossus::IRLibrary::kNumChoices] = { 5.1, 6.7, 3.3, 3.1, 8.1, 0.0, 2.7, 1.2, 1.4, 3.4 };   // broadband EDC of the IRs
     int lat0 = -1;
-    for (int irIdx = 0; irIdx < 5; ++irIdx)
+    for (int irIdx = 0; irIdx < colossus::IRLibrary::kNumChoices; ++irIdx)
     {
+        if (! colossus::IRLibrary::isFactory (irIdx))
+            continue;
         ParamMap m { { "w_on", 0 }, { "t_on", 0 }, { "l_on", 0 }, { "wd_on", 0 }, { "s_on", 1 }, { "d_on", 0 },
                      { "sf_on", 0 }, { "s_mix", 100 }, { "s_er_level", 0 }, { "c_on", 1 }, { "c_level", 100 },
                      { "c_ir", (float) irIdx }, { "s_decay", 0.2f } };
@@ -201,7 +270,8 @@ TEST_CASE ("SPACE convolution: each factory space rings, decays and keeps latenc
         INFO (colossus::IRLibrary::factoryName (irIdx) << ": RT60 " << rt << " s, corr " << correlation (out, sec (0.3, fs), sec (1.0, fs)));
         CHECK (rt > 0.75 * expectRt[irIdx]);
         CHECK (rt < 1.3 * expectRt[irIdx]);
-        CHECK (std::abs (correlation (out, sec (0.3, fs), sec (1.0, fs))) < 0.5);
+        // (Of the shelter only the lows are left by then, and they are the same on both sides of a narrow tunnel.)
+        CHECK (std::abs (correlation (out, sec (0.3, fs), sec (1.0, fs))) < (irIdx == 9 ? 0.8 : 0.5));
     }
     ParamMap off { { "s_on", 1 }, { "c_on", 0 } };
     ColossusAudioProcessor p;

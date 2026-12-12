@@ -9,3 +9,4 @@ tools/*.zip
 .idea/
 compile_commands.json
 Listening/
+Assets/Spaces/original/

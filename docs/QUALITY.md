@@ -8,7 +8,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 |---|---|---|
 | 1 | Octaves, harmonies, shimmer | done |
 | 2 | Algorithmic reverb and plate | done |
-| 3 | Convolution | engine and generated spaces done; recorded spaces wait for your choice (list below) |
+| 3 | Convolution | done: engine, computed spaces, four recorded spaces |
 | 4 | Limiter | done |
 | 5 | Saturation, distortion | done |
 | 6 | Bass enhancement | done |
@@ -100,20 +100,51 @@ CPU: hall 0.9 % of one core as before; plate 1.0 % (was 0.4 %).
 
 CPU: 1.6 to 1.9 % of one core on top of the reverb, about as before, for twice the work.
 
-These are models. A trained ear will still tell them from a good recording, so this effect reaches "Strong" only with
-recorded spaces.
+### Recorded spaces
 
-### Recorded spaces: what could go in
+The computed spaces are models. Since 12 December 2026 there are four recorded ones beside them, from Chatham Historic
+Dockyard: [Sonic Palimpsest, University of Kent](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/),
+CC BY 4.0, with credit (`Assets/Spaces/LICENSE.txt`). All 44 recordings were measured first:
 
-Nothing has been downloaded. Needed for a commercial plug-in: a licence that allows commercial use and distribution.
+| Place | Finding | Used |
+|---|---|---|
+| No. 3 Covered Slip, mezzanine | 50 dB of clean decay, two independent positions with the same microphones | yes, *Covered Slip* |
+| No. 3 Covered Slip, ground floor | same hall, only 31 dB of clean decay | no |
+| Tarred Yarn Store | 60 dB of clean decay up to 20 kHz, two positions with the same microphone | yes, *Yarn Store* |
+| Ropery | nearly the same decay as the Yarn Store, but one of the two recordings has nothing usable above 9 kHz | no |
+| Submarine Ocelot | overloaded for the first 60 ms: 5 to 12 dB below what the decay behind them says | yes, *Submarine*, with the start lifted back |
+| Air raid shelter | KM184: clean, balloons at two places with the same microphones. DPA: overloaded | yes, *Shelter*, from the KM184 |
+| HMS Cavalier, Commissioner's House | small rooms; the DPA recordings are overloaded, one clipped flat | no |
+
+Each space is true stereo from two real recordings, one for sound from the left, one for sound from the right. What
+`tools/Spaces/prepare_spaces.py` does to them:
+
+* The recording noise is gone. Each half octave goes on falling at its own measured rate, where the original stops at the
+  noise or was faded by hand.
+* The colour of the balloon and the microphones is taken out, so a space colours by its decay and not by its source.
+* Microphones close together made the lows and low mids of the slip and the shelter nearly mono (0.8 at 500 Hz, now 0.3
+  and 0.4); the decoded pairs of the yarn store were out of phase around 2 kHz (-0.7, now 0.1), which thins out in mono.
+* The direct sound is removed: the plug-in has its own.
+* Equally loud on music: from +3 to +9 dB against the dry sound, now +4 to +6.
+
+| | Covered Slip | Yarn Store | Submarine | Shelter |
+|---|---|---|---|---|
+| Decay at 125 Hz, 1 kHz, 8 kHz | 3.1, 2.7, 0.9 s | 0.9, 1.3, 0.7 s | 1.1, 0.5, 0.25 s | 3.3, 0.8, 0.5 s |
+| Early against late energy (C80) | 2.5 dB | 5 dB | 8 dB | 6 dB |
+| Decay of the two recordings apart, at 1 kHz | 3 % | 0 % | 0 % | 9 % |
+
+What is open: the selection is small, and the slip is the only large one. There is no recorded church or concert hall.
+Sources looked at so far:
 
 | Source | Spaces | Licence as stated | Verdict |
 |---|---|---|---|
-| [Sonic Palimpsest, University of Kent](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/) | Chatham Historic Dockyard: Ropery, Tarred Yarn Store, No. 3 Covered Slip (two positions), HMS Cavalier, submarine Ocelot (two), Commissioner's House (six rooms), air raid shelter of 1939 | "licensed under CC BY 4.0", credit: Sonic Palimpsest team, 2022 | Usable with a credit in the manual and the about box. First choice: Covered Slip, Ropery, Ocelot, air raid shelter. Size and bit depth are not stated; the files are on Google Drive. |
 | [OpenAIR, University of York](https://www.openair.hosted.york.ac.uk/?page_id=2) | York Minster, Hamilton Mausoleum, a mine, a railway tunnel, a reactor hall and more | differs per space; could not be read (the site's certificate has expired) | Best collection for this plug-in, but each space has to be checked first |
 | [Voxengo free impulses](https://www.voxengo.com/impulses) | about 40 | no profit from distribution allowed | Not usable; also synthetic, not recorded |
 
 The safest source of all would be your own recordings: a sweep or a balloon in a space you like, four channels if you can.
+
+The computed Silo is 7 dB louder than the other spaces on drums, because of its resonances. It was left as it is: a
+preset uses it.
 
 ## 4. Limiter
 

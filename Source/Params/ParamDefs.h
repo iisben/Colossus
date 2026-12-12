@@ -166,7 +166,7 @@
     X(dHiCut,      "d_hicut",      "Delay High Cut",   Float, 1000, 20000, 6000, Log, 0, "Hz", "", Space, "Delay") \
     X(dMod,        "d_mod",        "Delay Mod",        Float, 0, 100, 15, Lin, 0, "%", "", Space, "Delay") \
     X(cOn,         "c_on",         "Convolution On",   Bool, 0, 1, 0, Lin, 0, "", "", Space, "Convolution") \
-    X(cIr,         "c_ir",         "Impulse",          Choice, 0, 5, 0, Lin, 0, "", "Cathedral|Silo|Tunnel|Canyon|Void|User", Space, "Convolution") \
+    X(cIr,         "c_ir",         "Impulse",          Choice, 0, 9, 0, Lin, 0, "", "Cathedral|Silo|Tunnel|Canyon|Void|User|Covered Slip|Yarn Store|Submarine|Shelter", Space, "Convolution") \
     X(cLevel,      "c_level",      "Conv Level",       Float, 0, 100, 50, Lin, 0, "%", "", Space, "Convolution") \
     /* ---------------- TIME ---------------- */ \
     X(tmOn,        "tm_on",        "Time On",          Bool, 0, 1, 0, Lin, 0, "", "", Time, "Module") \

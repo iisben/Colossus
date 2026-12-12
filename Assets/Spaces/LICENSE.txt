@@ -1,0 +1,36 @@
+Recorded spaces of COLOSSUS
+===========================
+
+IR_CoveredSlip.wav, IR_YarnStore.wav, IR_Submarine.wav and IR_Shelter.wav are adapted from
+
+    Sonic Palimpsest Impulse Response library
+    (c) 2022 Sonic Palimpsest team, University of Kent (AHRC-funded project "A Sonic Palimpsest:
+    Revisiting Chatham Historic Dockyards")
+    https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/
+
+licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+The licence allows commercial use and distribution if the source is credited, the licence is named and changes are
+indicated.  The credit must stay in the manual and in the tooltip of the Impulse menu.  It does not mean that the
+authors endorse this plug-in.
+
+Recordings used (all "BURST", 48 kHz, 24 bit, stereo)
+    IR_CoveredSlip  No. 3 Covered Slip, 1838, mezzanine: Neumann KM184, positions "MidSpace" and "Distant"
+    IR_YarnStore    Tarred Yarn Store, 1786: Soundfield ST450 decoded to stereo, positions 02a and 02b
+    IR_Submarine    HM Submarine Ocelot, 1962: DPA 4061, front and rear
+    IR_Shelter      Air raid shelter, 1939: Neumann KM184, balloons at the rear and at the front
+
+Changes (tools/Spaces/prepare_spaces.py, which repeats them from the original download)
+    * two stereo recordings of one place combined into one true-stereo response
+    * start aligned, direct sound faded out
+    * recording noise replaced by a tail that goes on falling at the measured rate
+    * colour of the balloon and the microphones evened out; sides out of phase made unrelated,
+      sides nearly alike widened
+    * both recordings given the same decay and level
+    * submarine only: the first 60 ms, overloaded in the recording, lifted back to the level of the decay behind them
+    * stored in 16 bits with the decay taken out
+
+Original download: "Sonic Palimpsest -Impulse Response Library.zip", 31 030 065 bytes,
+(a copy stays in Assets/Spaces/original on the machine where the spaces were made, outside git)
+SHA-256 8424f9992bb4fa15cc85b16fc7e5398aad2192822edd21740fbb1e51da7927fe

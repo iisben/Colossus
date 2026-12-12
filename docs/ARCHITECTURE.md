@@ -428,7 +428,7 @@ The visual concept is described in
 
 CMake collects all of `Source/` in one interface library, `ColossusCore`, and compiles it into two products: the
 plug-in (VST3, AU and Standalone, universal) and `ColossusTests` (Catch2, the Mac's own architecture). The tests
-therefore drive the real `ColossusAudioProcessor`, offline. `tools/IRGen` generates the five factory impulse responses
+therefore drive the real `ColossusAudioProcessor`, offline. `tools/IRGen` generates the five computed impulse responses
 during the build, and they are embedded as binary data.
 
 | In `Tests/` | Covers |

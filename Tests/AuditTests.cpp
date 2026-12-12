@@ -1356,7 +1356,7 @@ TEST_CASE ("Worst-case block time around switches, TIME reconfiguration and reco
             ColossusAudioProcessor p;
             setParams (p, { { "c_on", 1.0f }, { "c_ir", 4.0f } });
             prepare (p, fs, block);
-            juce::MemoryBlock states[5];
+            juce::MemoryBlock states[5];   // the user's own (number 5) is not among them
             for (int i = 0; i < 5; ++i)
             {
                 ColossusAudioProcessor s;

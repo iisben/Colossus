@@ -1,4 +1,5 @@
 #include "Controls.h"
+#include "DSP/Space/IRLibrary.h"
 #include "Params/ParamLayout.h"
 
 namespace colossus::ui
@@ -535,16 +536,29 @@ ChoiceRow::ChoiceRow (APVTS& s, P p, UndoHistory* h, const juce::String& display
 
     if (! segmented)
     {
-        box.addItemList (options, 1);
+        if (p == P::cIr)   // the list grew at its end; the menu is in order
+        {
+            setTooltip (juce::String (spec (p).name) + "  |  the space of the convolution  |  recorded spaces: Sonic Palimpsest, University of Kent, CC BY 4.0, adapted");
+            box.addSectionHeading ("Recorded");
+            for (int i = IRLibrary::kUserIndex + 1; i < options.size(); ++i)
+                box.addItem (options[i], i + 1);
+            box.addSectionHeading ("Computed");
+            for (int i = 0; i < IRLibrary::kUserIndex; ++i)
+                box.addItem (options[i], i + 1);
+            box.addSectionHeading ("Your file");
+            box.addItem (options[IRLibrary::kUserIndex], IRLibrary::kUserIndex + 1);
+        }
+        else
+            box.addItemList (options, 1);
         box.setJustificationType (juce::Justification::centredLeft);
         box.setTooltip (getTooltip());
-        box.onChange = [this] { choose (box.getSelectedItemIndex()); };
+        box.onChange = [this] { choose (box.getSelectedId() - 1); };
         addAndMakeVisible (box);
     }
     attachment = std::make_unique<juce::ParameterAttachment> (paramRef (s, p), [this] (float v) {
         index = juce::roundToInt (v);
         if (! segmented)
-            box.setSelectedItemIndex (index, juce::dontSendNotification);
+            box.setSelectedId (index + 1, juce::dontSendNotification);
         repaint();
     });
     attachment->sendInitialUpdate();

@@ -67,7 +67,7 @@ void ColossusAudioProcessor::loadImpulse (IrLoad how)
             failed->store (! ok && userPath.isNotEmpty());
         if (! ok)
             ir.setSize (1, 0);
-        return colossus::ConvolutionReverb::buildKernel (ir, ok ? irRate : rate, rate);
+        return colossus::ConvolutionReverb::buildKernel (ir, ok ? irRate : rate, rate, colossus::IRLibrary::trim (choice));
     };
     // Hand over only if no newer request was made meanwhile (a slow build of
     // an old choice must never replace the IR the user picked last).

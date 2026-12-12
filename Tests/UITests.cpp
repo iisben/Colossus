@@ -223,6 +223,39 @@ TEST_CASE ("Every parameter has a control, and controls write undoable values", 
     p.releaseResources();
 }
 
+TEST_CASE ("The Impulse menu: in order, and every line selects the space it names", "[ui][conv]")
+{
+    ColossusAudioProcessor p;
+    p.setPlayConfigDetails (2, 2, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto* ed = dynamic_cast<ColossusAudioProcessorEditor*> (base.get());
+    REQUIRE (ed != nullptr);
+    for (int m = 0; m < colossus::ui::kNumModules; ++m)
+        ed->showView (m);
+    auto* row = findControl<colossus::ui::ChoiceRow> (*ed, "c_ir");
+    REQUIRE (row != nullptr);
+    juce::ComboBox* box = nullptr;
+    for (auto* child : row->getChildren())
+        if (auto* b = dynamic_cast<juce::ComboBox*> (child))
+            box = b;
+    REQUIRE (box != nullptr);
+    auto* param = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter ("c_ir"));
+    REQUIRE (param != nullptr);
+    REQUIRE (box->getNumItems() == param->choices.size());
+    CHECK (box->getItemText (0) == "Covered Slip");
+    CHECK (box->getItemText (box->getNumItems() - 1) == "User");
+    for (int i = box->getNumItems(); --i >= 0;)
+    {
+        const juce::String name = box->getItemText (i);
+        box->setSelectedItemIndex (i, juce::sendNotificationSync);   // a pick in the menu
+        CHECK (param->getCurrentChoiceName() == name);
+        param->setValueNotifyingHost (param->convertTo0to1 ((float) ((param->getIndex() + 1) % param->choices.size())));   // the host moves it
+        CHECK (box->getText() == param->getCurrentChoiceName());
+    }
+    p.releaseResources();
+}
+
 // Hidden: a paint loop to profile ("[.uibench]").
 TEST_CASE ("Stage paint loop", "[.uibench]")
 {

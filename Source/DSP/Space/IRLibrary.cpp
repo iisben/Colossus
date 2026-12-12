@@ -5,7 +5,8 @@ namespace colossus
 {
 namespace
 {
-constexpr const char* kNames[IRLibrary::kNumFactory] = { "Cathedral", "Silo", "Tunnel", "Canyon", "Void" };
+constexpr const char* kNames[IRLibrary::kNumChoices] = { "Cathedral", "Silo", "Tunnel", "Canyon", "Void", "User",
+                                                         "Covered Slip", "Yarn Store", "Submarine", "Shelter" };
 
 bool readAll (juce::AudioFormatReader* reader, juce::AudioBuffer<float>& out, double& sampleRate)
 {
@@ -27,14 +28,22 @@ bool readAll (juce::AudioFormatReader* reader, juce::AudioBuffer<float>& out, do
 
 const char* IRLibrary::factoryName (int index) noexcept
 {
-    return index >= 0 && index < kNumFactory ? kNames[index] : "User";
+    return isFactory (index) ? kNames[index] : kNames[kUserIndex];
+}
+
+float IRLibrary::trim (int index) noexcept
+{
+    // Kernels have equal energy for white noise; on drums, voices and mixes the shelter and the submarine, strong in the
+    // lows, came out 3 to 4 dB louder than the slip, and the yarn store 3 dB softer.
+    static constexpr float db[4] = { -0.4f, 2.4f, -2.9f, -3.4f };
+    return isRecorded (index) ? juce::Decibels::decibelsToGain (db[index - kUserIndex - 1]) : 1.0f;
 }
 
 bool IRLibrary::loadFactory (int index, juce::AudioBuffer<float>& out, double& sampleRate)
 {
-    if (index < 0 || index >= kNumFactory)
+    if (! isFactory (index))
         return false;
-    const juce::String resource = juce::String ("IR_") + kNames[index] + "_wav";
+    const juce::String resource = "IR_" + juce::String (kNames[index]).removeCharacters (" ") + "_wav";
     int size = 0;
     const char* data = ColossusIRs::getNamedResource (resource.toRawUTF8(), size);
     if (data == nullptr || size <= 0)

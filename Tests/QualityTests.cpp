@@ -261,7 +261,7 @@ TEST_CASE ("Freeze holds the sound: no loss, no drift of the highs", "[quality][
 {
     const int on = (int) (2.0 * kFs), from = (int) (3.0 * kFs);
     RenderOptions o { kFs, 256 };
-    o.onBlock = [on] (ColossusAudioProcessor& p, int pos) {
+    o.onBlock = [] (ColossusAudioProcessor& p, int pos) {
         if (pos <= on && pos + 256 > on)
             setParam (p, "s_freeze", 1.0f);
     };
