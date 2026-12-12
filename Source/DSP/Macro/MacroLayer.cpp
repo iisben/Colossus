@@ -18,7 +18,7 @@ struct Def
 const Def kDefs[] = {
     // SIZE: everything together.  0 = untouched, 40 = the Advanced values, 100 = colossal.
     { P::mSize, P::sSize, 100.0f, 0.8f, 25.0f },
-    { P::mSize, P::sDecay, 10.5f, 1.0f, 1.0f },
+    { P::mSize, P::sDecay, 10.1f, 1.0f, 1.0f },
     { P::mSize, P::sPredelay, 55.0f, 1.0f, 0.0f },
     { P::mSize, P::sMix, 42.0f, 1.0f, 0.0f, 0.8f },
     { P::mSize, P::sDiff, 90.0f, 1.0f },

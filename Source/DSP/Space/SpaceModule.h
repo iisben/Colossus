@@ -2,8 +2,7 @@
 
 #include "../Common/DSPCommon.h"
 #include "../Analysis/TransientSplitter.h"
-#include "FDNReverb.h"
-#include "DattorroPlate.h"
+#include "LateReverb.h"
 #include "EarlyReflections.h"
 #include "StereoDelay.h"
 #include "ConvolutionReverb.h"
@@ -18,8 +17,8 @@ struct SpaceImpactControl
     float wetDuck = 1.0f;     // post-hit contrast: gain on the reverb / delay wet
 };
 
-// SPACE: delay -> pre-delay -> early reflections + late reverb (FDN or
-// Dattorro plate, crossfaded on change; shimmer + freeze inside the loop)
+// SPACE: delay -> pre-delay -> early reflections + late reverb (hall or
+// plate voice, crossfaded on change; shimmer + freeze inside the loop)
 // -> wet tone (Jot tonal correction, low/high cut, air absorption) -> width
 // -> gate -> swell; + delay echoes -> ducking -> dry/wet.
 // Wet-only: its inherent delay is part of the effect and never reported.
@@ -47,13 +46,11 @@ private:
     float preTarget = 0.0f, preCur = 0.0f, preA = 0.0f;
 
     EarlyReflections er;
-    FDNReverb fdn;
-    FDNControl fdnCtl;
+    LateReverb fdn, plate;   // hall and plate voices
+    LateControl lateCtl;
     int fdnLines = 16, fdnMatrix = 1, pendLines = 16, pendMatrix = 1;
     float structFade = 1.0f, structStep = 0.001f;
 
-    DattorroPlate plate;
-    PlateControl plateCtl;
     int algoTarget = 0;
     float algoFade = 0.0f, algoStep = 0.001f;
     bool fdnActive = true, plateActive = false;

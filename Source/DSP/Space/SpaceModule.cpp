@@ -29,8 +29,8 @@ void SpaceModule::prepare (double sampleRate)
     preR.prepare ((int) (kMaxPredelayMs * 0.001 * fs) + 8);
     preA = onePoleCoeff (0.08f, fs);
     er.prepare (fs, kMaxScale);
-    fdn.prepare (fs);
-    plate.prepare (fs);
+    fdn.prepare (fs, LateReverb::Voice::hall);
+    plate.prepare (fs, LateReverb::Voice::plate);
     delay.prepare (fs, kMaxDelaySeconds);
     structStep = 1.0f / (0.01f * (float) fs);
     algoStep = 1.0f / (0.12f * (float) fs);
@@ -190,39 +190,24 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
     const float hiMult = std::max (0.06f, pe.get (P::sHiMult) * (1.0f - 0.6f * damp * (0.3f + 0.7f * sizeN)));
     const float boost = clamp01 (impact.sendBoost);
 
-    fdnCtl.scale = scale;
-    fdnCtl.rt60 = pe.get (P::sDecay) * (1.0f + 0.6f * boost);
-    fdnCtl.loMult = loMult;
-    fdnCtl.hiMult = hiMult;
-    fdnCtl.loX = pe.get (P::sLoX);
-    fdnCtl.hiX = pe.get (P::sHiX);
-    fdnCtl.diffusion = pe.get (P::sDiff) * 0.01f;
-    fdnCtl.modDepth = pe.get (P::sModDepth) * 0.01f;
-    fdnCtl.modRate = pe.get (P::sModRate);
-    fdnCtl.freeze = freezeAmt;
-    fdnCtl.shimmer = pe.get (P::sShimAmt) * 0.01f;
-    fdnCtl.shimMode = pe.choice (P::sShimMode);
-    fdnCtl.shimSemis1 = pe.get (P::sShimPitch);
-    fdnCtl.shimSemis2 = pe.get (P::sShimPitch2);
-    fdnCtl.inputGain = 1.0f + 1.0f * boost;
-    fdn.setControl (fdnCtl);
+    lateCtl.scale = scale;
+    lateCtl.rt60 = pe.get (P::sDecay) * (1.0f + 0.6f * boost);
+    lateCtl.loMult = loMult;
+    lateCtl.hiMult = hiMult;
+    lateCtl.loX = pe.get (P::sLoX);
+    lateCtl.hiX = pe.get (P::sHiX);
+    lateCtl.diffusion = pe.get (P::sDiff) * 0.01f;
+    lateCtl.modDepth = pe.get (P::sModDepth) * 0.01f;
+    lateCtl.modRate = pe.get (P::sModRate);
+    lateCtl.freeze = freezeAmt;
+    lateCtl.shimmer = pe.get (P::sShimAmt) * 0.01f;
+    lateCtl.shimMode = pe.choice (P::sShimMode);
+    lateCtl.shimSemis1 = pe.get (P::sShimPitch);
+    lateCtl.shimSemis2 = pe.get (P::sShimPitch2);
+    lateCtl.inputGain = 1.0f + 1.0f * boost;
+    fdn.setControl (lateCtl, fdnActive && ! revIdle);
 
-    plateCtl.scale = 0.35f + 1.15f * sizeN;
-    plateCtl.rt60 = fdnCtl.rt60;
-    plateCtl.loMult = loMult;
-    plateCtl.hiMult = hiMult;
-    plateCtl.loX = fdnCtl.loX;
-    plateCtl.hiX = fdnCtl.hiX;
-    plateCtl.diffusion = fdnCtl.diffusion;
-    plateCtl.modDepth = fdnCtl.modDepth;
-    plateCtl.modRate = fdnCtl.modRate;
-    plateCtl.freeze = freezeAmt;
-    plateCtl.shimmer = fdnCtl.shimmer;
-    plateCtl.shimMode = fdnCtl.shimMode;
-    plateCtl.shimSemis1 = fdnCtl.shimSemis1;
-    plateCtl.shimSemis2 = fdnCtl.shimSemis2;
-    plateCtl.inputGain = fdnCtl.inputGain;
-    plate.setControl (plateCtl);
+    plate.setControl (lateCtl, plateActive && ! revIdle);
 
     er.setScale (0.25f + 1.2f * sizeN);
     er.setAbsorption (std::max (2500.0f, 11000.0f * (1.0f - 0.55f * damp * sizeN)));
@@ -230,17 +215,12 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
     const float airHz = 22000.0f * std::pow (0.15f, damp * (0.5f * sizeN + 0.5f * dist));
     const float directHz = 22000.0f * std::pow (0.2f, dist);
     useDirectLP = dist > 0.01f;
-    designFilters (loMult, hiMult, fdnCtl.loX, fdnCtl.hiX, pe.get (P::sLoCut), pe.get (P::sHiCut), airHz, directHz);
+    designFilters (loMult, hiMult, lateCtl.loX, lateCtl.hiX, pe.get (P::sLoCut), pe.get (P::sHiCut), airHz, directHz);
 
-    // Level: normalise the late field so stationary input gives equal wet power
-    // whatever the decay (FDN: sqrt(N (1 - g^2) / 2); plate: sqrt(1 - g_trip)),
-    // then let long rooms bloom a little.  At equal settings the plate is within
-    // 2 dB of the FDN from about 3 s up and some 3 dB quieter at 1 s and below
-    // (pink noise; SpaceTests checks the level at 2.8 s).
-    const float g = fdn.getMeanLoopGain();
-    const float norm = std::sqrt ((float) fdnLines * std::max (1.0e-4f, 1.0f - g * g) * 0.5f);
-    const float pnorm = std::sqrt (std::max (1.0e-4f, 1.0f - plate.getLoopGain()));
-    const float bloom = std::pow (std::max (0.2f, fdnCtl.rt60) / 2.0f, 0.12f) * (1.0f + 0.6f * dist);
+    // Level: the engines bring stationary input to equal wet power whatever the
+    // decay; long rooms bloom a little.
+    const float norm = fdn.getLevel(), pnorm = plate.getLevel();
+    const float bloom = std::pow (std::max (0.2f, lateCtl.rt60) / 2.0f, 0.12f) * (1.0f + 0.6f * dist);
 
     const float m = pe.get (P::sMix) * 0.01f;
     dryGain.set (std::min (1.0f, 2.0f * (1.0f - m)) * (1.0f - 0.55f * dist), kTick);
@@ -276,11 +256,11 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
 
     float tail = 0.0f;
     if (reverbOn)
-        tail = freezeAmt > 0.0f || fzTarget > 0.0f ? 120.0f : fdnCtl.rt60 * std::max (1.0f, loMult) + preMs * 0.001f;
+        tail = freezeAmt > 0.0f || fzTarget > 0.0f ? 120.0f : lateCtl.rt60 * std::max (1.0f, loMult) + preMs * 0.001f;
     if (convOn)
         tail = std::max (tail, conv.getSeconds() + preMs * 0.001f + (float) conv.getLatency() / (float) fs);
     if (delayOn)
-        tail = std::max (tail, delay.getTailSeconds() + (reverbOn && pe.get (P::dToVerb) > 0.0f ? fdnCtl.rt60 : 0.0f));
+        tail = std::max (tail, delay.getTailSeconds() + (reverbOn && pe.get (P::dToVerb) > 0.0f ? lateCtl.rt60 : 0.0f));
     tailSeconds = tail;
 }
 

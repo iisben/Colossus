@@ -12,6 +12,19 @@ constexpr float kEnvHz = 200.0f;        // resolution of the spectral envelope
 constexpr float kMaxBoost = 2.0f, kMaxCut = -2.5f;   // nepers: +17 / -22 dB
 
 float wrapPi (float x) noexcept { return x - kTwoPi * std::round (x * (1.0f / kTwoPi)); }
+
+// Sine and cosine to 1e-6, several times faster than the library's.
+void sinCos (float x, float& s, float& c) noexcept
+{
+    const float q = std::round (x * (2.0f / kPi));
+    const float r = x - q * (0.5f * kPi), z = r * r;
+    const float sr = r * (1.0f + z * (-1.6666654e-1f + z * (8.3321609e-3f - z * 1.9515296e-4f)));
+    const float cr = 1.0f + z * (-0.5f + z * (4.1666646e-2f + z * (-1.3887316e-3f + z * 2.4433157e-5f)));
+    const int n = (int) q & 3;
+    const float a = (n & 1) != 0 ? cr : sr, b = (n & 1) != 0 ? sr : cr;
+    s = (n & 2) != 0 ? -a : a;
+    c = ((n + 1) & 2) != 0 ? -b : b;
+}
 } // namespace
 
 void SpectralShifter::HalfBand::design() noexcept
@@ -86,9 +99,11 @@ void SpectralShifter::prepareBand (Band& b, int order, float loHz, float hiHz)
         }
     }
     b.spec.assign ((size_t) (2 * b.n), 0.0f);
-    for (auto* v : { &b.mag, &b.phase, &b.lastPhase })
-        v->assign ((size_t) bins, 0.0f);
+    b.mag.assign ((size_t) bins, 0.0f);
+    for (auto* v : { &b.now, &b.last })
+        v->assign ((size_t) (2 * bins), 0.0f);
     b.peak.assign ((size_t) bins, 0);
+    b.mark.assign ((size_t) bins, 0);
     b.edge.assign ((size_t) bins + 1, 0);
     b.freq.assign ((size_t) bins, 0.0f);
     b.env.assign ((size_t) bins, 0.0f);
@@ -143,7 +158,8 @@ void SpectralShifter::reset (int fadeIn) noexcept
         resetLayer (k);
     for (auto& b : band)
     {
-        std::fill (b.lastPhase.begin(), b.lastPhase.end(), 0.0f);
+        std::fill (b.now.begin(), b.now.end(), 0.0f);
+        std::fill (b.last.begin(), b.last.end(), 0.0f);
         b.numPeaks = 0;
     }
     t = frameEnd = 0;
@@ -277,8 +293,9 @@ void SpectralShifter::runStep (int step) noexcept
 void SpectralShifter::analyse (Band& b) noexcept
 {
     const int64_t start = frameEnd - b.n;
-    for (int i = 0; i < b.n; ++i)
-        b.spec[(size_t) i] = b.window[(size_t) i] * ring[(size_t) ((start + i) & ringMask)];
+    const int from0 = (int) (start & ringMask), first = std::min (b.n, ringMask + 1 - from0);
+    juce::FloatVectorOperations::multiply (b.spec.data(), b.window.data(), ring.data() + from0, first);
+    juce::FloatVectorOperations::multiply (b.spec.data() + first, b.window.data() + first, ring.data(), b.n - first);
     std::fill (b.spec.begin() + b.n, b.spec.end(), 0.0f);
     b.fft->performRealOnlyForwardTransform (b.spec.data(), true);
 
@@ -286,36 +303,36 @@ void SpectralShifter::analyse (Band& b) noexcept
     const bool all = &b == &band[1];
     const int bins = b.n / 2 + 1;
     const int from = all ? 0 : std::max (0, b.kLo - 2), to = all ? bins : std::min (bins, b.kHi + 2);
-    float top = 0.0f;
+    float* __restrict m = b.mag.data();
+    const float* __restrict sp = b.spec.data();
     for (int k = from; k < to; ++k)
-    {
-        const float re = b.spec[(size_t) (2 * k)], im = b.spec[(size_t) (2 * k + 1)];
-        b.mag[(size_t) k] = std::sqrt (re * re + im * im);
-        top = std::max (top, b.mag[(size_t) k]);
-    }
+        m[k] = std::sqrt (sp[2 * k] * sp[2 * k] + sp[2 * k + 1] * sp[2 * k + 1]);
+    const float top = juce::FloatVectorOperations::findMaximum (m + from, to - from);
 
     b.numPeaks = 0;
-    const auto& m = b.mag;
     const float binW = kTwoPi / (float) b.n, hop = (float) kHop;
     const int lo = std::max (2, b.kLo), hi = std::min (bins - 2, b.kHi);
-    std::swap (b.phase, b.lastPhase);
-    for (int k = lo; k < hi; ++k)
-        b.phase[(size_t) k] = std::atan2 (b.spec[(size_t) (2 * k + 1)], b.spec[(size_t) (2 * k)]);
+    // The last frame's bins, for the phase steps of the peaks.
+    std::swap (b.now, b.last);
+    std::copy (b.spec.begin() + 2 * lo, b.spec.begin() + 2 * hi, b.now.begin() + 2 * lo);
     if (top < kFloor)
         return;
+    // Peaks: above two neighbours on each side.  Marked for all bins at once.
+    int* __restrict mark = b.mark.data();
+    for (int k = lo; k < hi; ++k)
+        mark[k] = (int) (m[k] > m[k - 1]) & (int) (m[k] >= m[k + 1]) & (int) (m[k] > m[k - 2]) & (int) (m[k] >= m[k + 2]);
     for (int k = lo; k < hi; ++k)
     {
-        const auto u = (size_t) k;
-        if (! (m[u] > m[u - 1] && m[u] >= m[u + 1] && m[u] > m[u - 2] && m[u] >= m[u + 2]))
+        if (mark[k] == 0)
             continue;
+        const auto u = (size_t) k;
         const auto j = (size_t) b.numPeaks;
         if (j > 0)
         {
             // Regions meet at the minimum between two peaks.
             int e = b.peak[j - 1];
             for (int q = e; q <= k; ++q)
-                if (m[(size_t) q] < m[(size_t) e])
-                    e = q;
+                e = m[q] < m[e] ? q : e;
             b.edge[j] = e;
         }
         else
@@ -323,7 +340,9 @@ void SpectralShifter::analyse (Band& b) noexcept
         b.peak[j] = k;
         // The exact frequency comes from the phase step since the last frame; at
         // an attack, or where that makes no sense, from the shape of the peak.
-        float offset = wrapPi (b.phase[u] - b.lastPhase[u] - (float) k * binW * hop) / (hop * binW);
+        const float re = b.now[2 * u], im = b.now[2 * u + 1], re0 = b.last[2 * u], im0 = b.last[2 * u + 1];
+        const float turned = std::atan2 (im * re0 - re * im0, re * re0 + im * im0);
+        float offset = wrapPi (turned - (float) k * binW * hop) / (hop * binW);
         if (jumpAt > 0 || std::abs (offset) > 1.2f)
         {
             const float a = std::log (m[u - 1] + kFloor), c = std::log (m[u] + kFloor), d = std::log (m[u + 1] + kFloor);
@@ -416,7 +435,10 @@ void SpectralShifter::shiftLayer (int layer) noexcept
                 const float w = b.freq[uj] * toEnv;
                 g = std::exp (formant * std::min (kMaxBoost, std::max (kMaxCut, envelopeAt (w * l.ratio) - envelopeAt (w))));
             }
-            const float c = g * std::cos (phi), s = g * std::sin (phi);
+            float c, s;
+            sinCos (phi, s, c);
+            c *= g;
+            s *= g;
             // `theta` keeps the rotation per bin, for the peaks of the next frame.
             std::fill (th.begin() + lo, th.begin() + hi, theta);
             const int from = std::max (lo, 1 - shift), to = std::min (hi, bins - 1 - shift);

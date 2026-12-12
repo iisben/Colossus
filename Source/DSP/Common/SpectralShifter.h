@@ -47,8 +47,8 @@ private:
         int order = 0, n = 0, kLo = 0, kHi = 0;   // bins kLo..kHi-1 carry the band
         std::unique_ptr<juce::dsp::FFT> fft;
         std::vector<float> window, synth, weight;       // analysis, synthesis (last kSynth samples), band edges
-        std::vector<float> spec, mag, phase, lastPhase;
-        std::vector<int> peak, edge;                    // peak bins; region j = edge[j] .. edge[j + 1]
+        std::vector<float> spec, mag, now, last;        // spectrum, magnitudes, the bins of this and the last frame
+        std::vector<int> mark, peak, edge;              // peak bins; region j = edge[j] .. edge[j + 1]
         std::vector<float> freq, env;                   // per peak: radians / sample; log envelope
         int numPeaks = 0;
     };
