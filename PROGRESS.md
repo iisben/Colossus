@@ -260,6 +260,7 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
   folder. Default preset 2.0 % of one core, worst preset 8.5 %, latency 9.0 ms at 48 kHz.
 - Added the same day: four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) from the Sonic Palimpsest
   library, CC BY 4.0, prepared by `tools/Spaces/prepare_spaces.py`; the Impulse menu has headings. 147 test cases pass.
+- Eight presets in a new category, *Recorded Spaces* (two per place; 106 presets in all), 2.9 to 7.2 % of one core.
 - Open: a listening pass (nobody has heard it yet), the Audio Unit checks (need an installed build). Nothing was installed
   or pushed.
 

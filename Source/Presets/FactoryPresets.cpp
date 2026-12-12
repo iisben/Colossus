@@ -9,7 +9,7 @@
 //   s_algo 0 FDN 1 Plate | s_shim_mode 0 Single 1 Dual 2 Reverse
 //   d_mode 0 Stereo 1 Ping-Pong 2 Multitap
 //   d_div, s_pd_div 3 1/16 4 1/16D 5 1/8T 6 1/8 7 1/8D 9 1/4 10 1/4D 11 1/2
-//   c_ir 0 Cathedral 1 Silo 2 Tunnel 3 Canyon 4 Void
+//   c_ir 0 Cathedral 1 Silo 2 Tunnel 3 Canyon 4 Void 6 Covered Slip 7 Yarn Store 8 Submarine 9 Shelter
 //   tm_mode 0 PaulStretch 1 MultiRes | tm_window 2 Large 3 Huge 4 Colossal
 //   tm_res_chord 1 Octaves 2 Fifths 3 Minor 7 Dark Cluster 8 Phrygian | t_ens_mode 0..3 = I..IV
 //   tm_res_root is a MIDI note (60 = middle C, shown as C3)
@@ -457,6 +457,52 @@ const std::vector<FactoryPreset>& factoryPresets()
             { "d_to_verb", 30 }, { "d_hicut", 6000 }, { "d_locut", 250 }, { "s_decay", 2.4f }, { "s_mix", 22 },
             { "s_predelay", 10 }, { "s_er_level", 40 }, { "s_locut", 150 }, { "l_on", 1 }, { "l_ts_attack", 20 },
             { "l_ott_depth", 15 } } },
+
+        // ------------------------------------------------- Recorded Spaces
+        // Convolution at 100 %: only the recording is heard, so Decay, Room Size and the FDN settings do nothing there,
+        // and Early Level is 0 because a recording has its own early reflections.  Below 100 % the FDN joins in.
+        // The Covered Slip as it is, with no other processing: strings, piano, pads, a whole mix.
+        { "Slipway Hall", "Recorded Spaces",
+          { { "c_on", 1 }, { "c_ir", 6 }, { "c_level", 100 }, { "s_mix", 31 }, { "s_predelay", 12 }, { "s_er_level", 0 },
+            { "s_distance", 0 }, { "s_damp", 0 }, { "s_locut", 70 }, { "s_hicut", 18000 }, { "w_on", 0 }, { "wd_on", 0 } } },
+        // The same hall at full scale for hits and big drums: sub drop, a swelling tail, a longer FDN underneath.
+        { "Launch Day", "Recorded Spaces",
+          { { "m_size", 64 }, { "m_weight", 15 }, { "c_on", 1 }, { "c_ir", 6 }, { "c_level", 70 }, { "s_decay", 3.2f },
+            { "s_mix", 26 }, { "s_predelay", 18 }, { "s_er_level", 10 }, { "s_hi_mult", 0.5f }, { "s_locut", 70 },
+            { "im_on", 1 }, { "im_drop", 35 }, { "im_drop_start", 100 }, { "im_drop_end", 32 }, { "im_tail", 50 },
+            { "im_contrast", 35 } } },
+        // A lead vocal in a brick and timber store; a little ducking keeps the words in front.
+        { "Yarn Store Vocal", "Recorded Spaces",
+          { { "c_on", 1 }, { "c_ir", 7 }, { "c_level", 100 }, { "s_mix", 22 }, { "s_predelay", 22 }, { "s_er_level", 0 },
+            { "s_distance", 0 }, { "s_damp", 0 }, { "s_locut", 180 }, { "s_hicut", 13000 }, { "s_duck", 30 },
+            { "s_duck_rel", 220 }, { "w_on", 0 }, { "wd_width", 105 }, { "wd_decor", 10 } } },
+        // Drums in the same room: punch in front, parallel compression pulls the room up.
+        { "Timber Kit", "Recorded Spaces",
+          { { "c_on", 1 }, { "c_ir", 7 }, { "c_level", 100 }, { "s_mix", 27 }, { "s_predelay", 0 }, { "s_er_level", 0 },
+            { "s_distance", 0 }, { "s_damp", 0 }, { "s_locut", 90 }, { "s_hicut", 16000 }, { "l_on", 1 }, { "l_ny_amt", 25 },
+            { "l_ny_squash", 60 }, { "l_ts_attack", 20 }, { "wd_protect", 90 }, { "t_on", 1 }, { "t_sat_drive", 12 } } },
+        // Short, hard, metallic: percussion, breaks and synths inside the submarine, driven through iron.
+        { "Pressure Hull", "Recorded Spaces",
+          { { "m_size", 46 }, { "c_on", 1 }, { "c_ir", 8 }, { "c_level", 100 }, { "s_mix", 32 }, { "s_predelay", 0 },
+            { "s_er_level", 0 }, { "s_distance", 5 }, { "s_damp", 0 }, { "s_locut", 110 }, { "s_hicut", 15000 },
+            { "t_on", 1 }, { "t_sat_drive", 28 }, { "t_sat_lo_type", 3 }, { "t_sat_mid_type", 3 }, { "l_on", 1 },
+            { "l_ott_depth", 18 }, { "l_ts_attack", 12 } } },
+        // Dotted echoes that bounce from side to side and ring in the steel: plucks, keys, single notes.
+        { "Sonar", "Recorded Spaces",
+          { { "m_size", 52 }, { "c_on", 1 }, { "c_ir", 8 }, { "c_level", 85 }, { "s_decay", 3.0f }, { "s_mix", 28 },
+            { "s_predelay", 0 }, { "s_er_level", 0 }, { "s_locut", 160 }, { "s_hi_mult", 0.45f }, { "d_on", 1 },
+            { "d_mode", 1 }, { "d_div", 7 }, { "d_fb", 48 }, { "d_level", 26 }, { "d_to_verb", 70 }, { "d_locut", 350 },
+            { "d_hicut", 4200 }, { "d_mod", 20 } } },
+        // The air raid shelter as it booms: dark and close on top, rolling below.  Voices, guitars, lo-fi beats.
+        { "Blackout", "Recorded Spaces",
+          { { "c_on", 1 }, { "c_ir", 9 }, { "c_level", 100 }, { "s_mix", 33 }, { "s_predelay", 8 }, { "s_er_level", 0 },
+            { "s_distance", 15 }, { "s_damp", 20 }, { "s_locut", 60 }, { "s_hicut", 9000 }, { "t_on", 1 },
+            { "t_sat_drive", 14 }, { "sf_tilt", -1.0f }, { "sf_bass_freq", 140 } } },
+        // Out of the shelter into the open: a bright hall blooms over the boom.  Pads, strings, slow guitars.
+        { "All Clear", "Recorded Spaces",
+          { { "m_size", 64 }, { "m_air", 22 }, { "m_width", 15 }, { "c_on", 1 }, { "c_ir", 9 }, { "c_level", 45 },
+            { "s_decay", 3.8f }, { "s_mix", 29 }, { "s_predelay", 25 }, { "s_er_level", 10 }, { "s_hi_mult", 0.7f },
+            { "s_lo_mult", 0.9f }, { "s_locut", 110 }, { "s_hicut", 15000 }, { "s_swell", 30 }, { "s_mod_depth", 45 } } },
 
         // --------------------------------------------------------- Utility
         { "Subtle Widen", "Utility",

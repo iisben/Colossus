@@ -22,7 +22,7 @@ each opens a page with every one of its parameters. 1440 × 900 by default, vect
 | Sample rates | 44.1 – 192 kHz, any buffer size (including 1-sample and odd sizes) |
 | Latency | fixed and reported to the host: 432 samples (9.0 ms) at 48 kHz, ≤ 9.2 ms at every rate (linear-phase bands, oversampling, limiter look-ahead) |
 | CPU | default preset ≈ 2.0 % of one Apple M4 Pro core at 48 kHz / 128; worst factory preset ≈ 8.5 % |
-| Presets | 98 factory presets in 10 categories, user presets, A/B, undo/redo |
+| Presets | 106 factory presets in 11 categories, user presets, A/B, undo/redo |
 | Window | 1440 × 900 (opens smaller on small screens), resizable 70–200 %, aspect-locked |
 | Identity | manufacturer `Bnra`, plug-in `Clss`, bundle id `com.beneratoraudio.colossus` |
 

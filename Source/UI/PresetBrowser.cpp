@@ -236,7 +236,7 @@ void PresetBrowser::paint (juce::Graphics& g)
     g.setColour (col::bone);
     drawCaps (g, "PRESETS", { 18.0f, 4.0f, 400.0f, 62.0f }, juce::Justification::centredLeft);
     juce::String line;
-    line << factoryCount << " factory presets in ten categories";
+    line << factoryCount << " factory presets in " << (int) std::size (kPresetCategories) << " categories";
     if (userCount > 0)
         line << " and " << userCount << " of your own";
     line << ". Click one to load it: the browser stays open, so you can audition.";

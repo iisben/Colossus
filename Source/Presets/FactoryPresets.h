@@ -15,7 +15,7 @@ struct FactoryPreset
 };
 
 inline constexpr const char* kPresetCategories[] = { "Pads", "Vocals", "Drums", "Bass", "Guitars", "Cinematic Hits",
-                                                     "Ambient/Drones", "Witch House", "Trailer", "Utility" };
+                                                     "Ambient/Drones", "Witch House", "Trailer", "Recorded Spaces", "Utility" };
 
 const std::vector<FactoryPreset>& factoryPresets();
 } // namespace colossus

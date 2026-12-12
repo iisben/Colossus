@@ -248,7 +248,7 @@ amount. Modulation is applied on top of macros and is smoothed, so it never clic
 
 ## Factory presets
 
-98 presets in 10 categories. Each passes the full safety battery (no clipping, no DC, no runaway feedback, tails below
+106 presets in 11 categories. Each passes the full safety battery (no clipping, no DC, no runaway feedback, tails below
 −90 dBFS within twice the decay time):
 
 | Category | Presets |
@@ -262,6 +262,7 @@ amount. Modulation is applied on top of macros and is smoothed, so it never clic
 | Ambient/Drones | Eternal Dusk · Dead Star Drone · Infinite Nave · Grains of Sand · Silent Monolith · Event Horizon · Lunar Tides · Hymn of Giants · Permafrost · Fading Archive |
 | Witch House | Coven · Ritual Haze · Occult Signal · Black Candle · Grave Bloom · Screwed Prayer · VHS Exorcism · Witchlight Arp · Sigil · Hex Trap |
 | Trailer | Braam Colossus · Epic Rise · War Drums of Ur · Fallen Empire · Dread Pulse · Countdown · Pantheon Stabs · Four-Bar Ascension · Ostinato Engine |
+| Recorded Spaces | Slipway Hall · Launch Day · Yarn Store Vocal · Timber Kit · Pressure Hull · Sonar · Blackout · All Clear |
 | Utility | Subtle Widen · Mono-Safe Widen · Sub Anchor · Room Glue · Loudness Polish · Dark Hall Send · Plate Send · Quarter Echo Send · Mono to Stereo · Drum Bus Crush |
 
 Presets set SIZE and the macros as well as the module pages, so after loading one, SIZE still scales it from dry
@@ -275,6 +276,10 @@ Finding your way:
   the host, and every preset with a note-valued delay or pre-delay follows the host tempo.
 - **Hits.** The Cinematic Hits presets, *Thunderhead*, *Canyon Ritual*, *Hex Trap* and *Pantheon Stabs* use IMPACT, which
   reacts to transients: feed them separated hits, stabs or drums rather than a sustained mix.
+- **Recorded Spaces.** Two presets for each recorded place. *Slipway Hall* (Covered Slip), *Yarn Store Vocal*,
+  *Pressure Hull* (Submarine) and *Blackout* (Shelter) stay close to the recording; *Launch Day*, *Timber Kit*, *Sonar* and
+  *All Clear* build on it. A recording has one fixed length: SIZE and Mix change how much of it you hear, while Decay and
+  Room Size only change the computed reverb that joins in when Conv Level is below 100 %.
 - **Low end.** Bass presets keep the sub mono and dry (high wet low cut, Bass Mono at 130–160 Hz) and put the width
   and space on the harmonics, so they stay solid on club systems and phones.
 
