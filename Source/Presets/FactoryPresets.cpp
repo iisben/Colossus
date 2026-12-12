@@ -28,21 +28,21 @@ const std::vector<FactoryPreset>& factoryPresets()
     static const std::vector<FactoryPreset> presets = {
         // ------------------------------------------------------------ Pads
         { "Cathedral of Ash", "Pads",
-          { { "m_size", 75 }, { "m_air", 15 }, { "s_decay", 4.5f }, { "s_mix", 32 }, { "s_predelay", 40 }, { "s_lo_mult", 1.0f },
-            { "s_hi_mult", 0.45f }, { "s_damp", 45 }, { "s_shim_amt", 8 }, { "s_er_level", 25 }, { "wd_decor", 35 },
+          { { "m_size", 75 }, { "m_air", 15 }, { "s_decay", 3.8f }, { "s_mix", 32 }, { "s_predelay", 40 }, { "s_lo_mult", 1.0f },
+            { "s_hi_mult", 0.45f }, { "s_damp", 45 }, { "s_shim_amt", 6 }, { "s_er_level", 25 }, { "wd_decor", 35 },
             { "c_on", 1 }, { "c_ir", 0 }, { "c_level", 30 } } },
         { "Leviathan Bloom", "Pads",
           { { "m_size", 70 }, { "m_width", 25 }, { "s_decay", 5 }, { "s_mix", 30 }, { "s_swell", 55 }, { "s_mod_depth", 50 },
             { "t_on", 1 }, { "t_ens_amt", 35 }, { "t_ens_mode", 2 } } },
         { "Frozen Choir", "Pads",
-          { { "m_size", 72 }, { "s_decay", 4.5f }, { "s_shim_amt", 15 }, { "s_shim_mode", 1 }, { "tm_on", 1 }, { "tm_mix", 35 },
+          { { "m_size", 72 }, { "s_decay", 2.5f }, { "s_shim_amt", 15 }, { "s_shim_mode", 1 }, { "tm_on", 1 }, { "tm_mix", 35 },
             { "tm_blur", 25 }, { "tm_grain_amt", 45 }, { "tm_grain_size", 220 }, { "tm_grain_dens", 28 }, { "tm_grain_spray", 65 },
             { "tm_grain_pan", 85 }, { "tm_grain_rev", 30 } } },
         { "Velvet Abyss", "Pads",
           { { "m_size", 62 }, { "m_weight", 25 }, { "s_algo", 1 }, { "s_decay", 4 }, { "s_mix", 30 }, { "s_hi_mult", 0.35f },
             { "s_hicut", 7000 }, { "s_mod_depth", 45 }, { "w_contour", 15 } } },
         { "Glass Horizon", "Pads",
-          { { "m_size", 68 }, { "m_air", 45 }, { "m_width", 35 }, { "s_decay", 4 }, { "s_mix", 28 }, { "s_shim_amt", 10 },
+          { { "m_size", 68 }, { "m_air", 45 }, { "m_width", 35 }, { "s_decay", 3.3f }, { "s_mix", 28 }, { "s_shim_amt", 10 },
             { "s_shim_pitch", 12 }, { "s_hi_mult", 0.7f } } },
         // Slow, wide, endlessly moving wash for synth pads.
         { "Nebula Drift", "Pads",
@@ -59,7 +59,7 @@ const std::vector<FactoryPreset>& factoryPresets()
         // Celestial octave + fifth shimmer over a bright hall.
         { "Aurora Veil", "Pads",
           { { "m_size", 68 }, { "m_air", 30 }, { "m_width", 20 }, { "s_shim_mode", 1 }, { "s_shim_pitch", 12 },
-            { "s_shim_pitch2", 7 }, { "s_shim_amt", 16 }, { "s_decay", 4.5f }, { "s_mix", 30 }, { "s_hi_mult", 0.75f },
+            { "s_shim_pitch2", 7 }, { "s_shim_amt", 16 }, { "s_decay", 2.5f }, { "s_mix", 30 }, { "s_hi_mult", 0.75f },
             { "s_hicut", 15000 }, { "s_locut", 120 }, { "s_mod_depth", 45 }, { "t_on", 1 }, { "t_air_freq", 6000 } } },
         // Subterranean pad: octave-down shadow, heavy lows, the Void impulse under a dark hall.
         { "Underworld", "Pads",
@@ -75,7 +75,7 @@ const std::vector<FactoryPreset>& factoryPresets()
 
         // ---------------------------------------------------------- Vocals
         { "Void Choir", "Vocals",
-          { { "m_size", 70 }, { "s_decay", 3.5f }, { "s_predelay", 70 }, { "s_mix", 30 }, { "s_duck", 45 }, { "s_duck_rel", 400 },
+          { { "m_size", 70 }, { "s_decay", 3.2f }, { "s_predelay", 70 }, { "s_mix", 30 }, { "s_duck", 45 }, { "s_duck_rel", 400 },
             { "s_shim_amt", 6 }, { "s_hi_mult", 0.5f }, { "d_on", 1 }, { "d_mode", 1 }, { "d_div", 9 }, { "d_fb", 30 },
             { "d_level", 15 }, { "d_to_verb", 50 } } },
         { "Hollow Saint", "Vocals",
@@ -88,8 +88,8 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 60 }, { "s_decay", 3 }, { "s_mix", 28 }, { "s_duck", 40 }, { "c_on", 1 }, { "c_ir", 2 }, { "c_level", 55 },
             { "d_on", 1 }, { "d_div", 7 }, { "d_fb", 40 }, { "d_level", 22 }, { "d_hicut", 4500 } } },
         { "Wraith Whisper", "Vocals",
-          { { "m_size", 66 }, { "m_air", 45 }, { "s_decay", 3.5f }, { "s_predelay", 50 }, { "s_mix", 27 }, { "s_duck", 30 },
-            { "s_shim_mode", 2 }, { "s_shim_amt", 15 }, { "t_on", 1 }, { "t_air", 25 } } },
+          { { "m_size", 66 }, { "m_air", 45 }, { "s_decay", 2.6f }, { "s_predelay", 50 }, { "s_mix", 27 }, { "s_duck", 30 },
+            { "s_shim_mode", 2 }, { "s_shim_amt", 14 }, { "t_on", 1 }, { "t_air", 25 } } },
         // Polished lead vocal: bright plate, quarter-note echoes, ducked so the words stay in front.
         { "Coronation", "Vocals",
           { { "m_size", 55 }, { "m_air", 15 }, { "m_width", 10 }, { "s_algo", 1 }, { "s_decay", 2.4f }, { "s_mix", 24 },
@@ -120,7 +120,7 @@ const std::vector<FactoryPreset>& factoryPresets()
         { "Seance Radio", "Vocals",
           { { "m_size", 50 }, { "mo_on", 1 }, { "mo_filt_type", 2 }, { "mo_filt_cut", 1500 }, { "mo_filt_res", 35 },
             { "mo_s1_src", 2 }, { "mo_s1_dst", 10 }, { "mo_s1_amt", 20 }, { "t_on", 1 }, { "t_dist_amt", 30 },
-            { "t_dist_drive", 55 }, { "t_dist_tone", 3500 }, { "c_on", 1 }, { "c_ir", 1 }, { "c_level", 45 },
+            { "t_dist_drive", 55 }, { "t_dist_tone", 3500 }, { "c_on", 1 }, { "c_ir", 1 }, { "c_level", 30 },
             { "s_decay", 2.5f }, { "s_mix", 26 }, { "s_predelay", 25 }, { "d_on", 1 }, { "d_mode", 0 }, { "d_div", 7 },
             { "d_fb", 30 }, { "d_level", 16 }, { "sf_tilt", -1 } } },
 
@@ -135,7 +135,7 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 55 }, { "s_decay", 2.5f }, { "s_mix", 20 }, { "l_on", 1 }, { "l_ny_amt", 45 }, { "l_ny_squash", 65 },
             { "t_on", 1 }, { "t_sat_drive", 30 }, { "im_on", 1 }, { "im_drop", 30 }, { "im_tail", 35 }, { "im_contrast", 25 } } },
         { "Catacomb Room", "Drums",
-          { { "m_size", 48 }, { "s_decay", 2 }, { "s_mix", 24 }, { "s_er_level", 45 }, { "c_on", 1 }, { "c_ir", 1 }, { "c_level", 65 },
+          { { "m_size", 48 }, { "s_decay", 2.4f }, { "s_mix", 24 }, { "s_er_level", 45 }, { "c_on", 1 }, { "c_ir", 2 }, { "c_level", 45 },
             { "l_on", 1 }, { "l_ott_depth", 18 } } },
         { "Colossus Drums", "Drums",
           { { "m_size", 82 }, { "m_density", 30 }, { "m_weight", 30 }, { "s_decay", 2.6f }, { "s_mix", 22 }, { "s_duck", 25 },
@@ -225,7 +225,7 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 60 }, { "m_width", 40 }, { "s_decay", 2.5f }, { "s_mix", 22 }, { "s_er_level", 45 }, { "t_on", 1 },
             { "t_dbl_amt", 45 }, { "t_uni_amt", 25 }, { "t_uni_voices", 6 }, { "t_sat_drive", 20 } } },
         { "Drowned Cathedral", "Guitars",
-          { { "m_size", 80 }, { "s_decay", 4 }, { "s_mix", 30 }, { "s_mod_depth", 55 }, { "s_hi_mult", 0.5f }, { "s_shim_amt", 22 },
+          { { "m_size", 80 }, { "s_decay", 3.2f }, { "s_mix", 30 }, { "s_mod_depth", 55 }, { "s_hi_mult", 0.5f }, { "s_shim_amt", 17 },
             { "d_on", 1 }, { "d_div", 10 }, { "d_fb", 50 }, { "d_level", 25 }, { "d_to_verb", 60 }, { "d_mod", 30 } } },
         { "Rust Halo", "Guitars",
           { { "m_size", 55 }, { "s_algo", 1 }, { "s_decay", 3 }, { "s_mix", 25 }, { "t_on", 1 }, { "t_ens_amt", 45 },
@@ -242,8 +242,8 @@ const std::vector<FactoryPreset>& factoryPresets()
         // Shoegaze wall: deep chorus, fuzz haze, reverse shimmer, a vast modulated hall.
         { "Static Rapture", "Guitars",
           { { "m_size", 76 }, { "m_width", 25 }, { "m_motion", 15 }, { "t_on", 1 }, { "t_ens_amt", 40 }, { "t_ens_mode", 2 },
-            { "t_dist_amt", 18 }, { "t_dist_drive", 50 }, { "t_dist_tone", 2200 }, { "t_uni_amt", 15 }, { "s_decay", 4.5f },
-            { "s_mix", 36 }, { "s_shim_mode", 2 }, { "s_shim_amt", 14 }, { "s_mod_depth", 60 }, { "s_hi_mult", 0.55f },
+            { "t_dist_amt", 18 }, { "t_dist_drive", 50 }, { "t_dist_tone", 2200 }, { "t_uni_amt", 15 }, { "s_decay", 3.6f },
+            { "s_mix", 36 }, { "s_shim_mode", 2 }, { "s_shim_amt", 12 }, { "s_mod_depth", 60 }, { "s_hi_mult", 0.55f },
             { "s_locut", 110 } } },
         // Desert noir: spring-like plate, 135 ms slapback and a fast stereo tremolo.
         { "Ghost Town", "Guitars",
@@ -283,7 +283,7 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 72 }, { "s_decay", 4 }, { "s_mix", 28 }, { "c_on", 1 }, { "c_ir", 4 }, { "c_level", 55 }, { "im_on", 1 },
             { "im_tail", 50 }, { "im_drop", 40 } } },
         { "Collapse", "Cinematic Hits",
-          { { "m_size", 78 }, { "s_decay", 3.5f }, { "s_mix", 28 }, { "s_shim_mode", 2 }, { "s_shim_amt", 28 }, { "s_swell", 40 },
+          { { "m_size", 78 }, { "s_decay", 2.4f }, { "s_mix", 28 }, { "s_shim_mode", 2 }, { "s_shim_amt", 18 }, { "s_swell", 40 },
             { "im_on", 1 }, { "im_tail", 45 }, { "im_contrast", 30 } } },
         // A seismic 1.5 s sub drop under every hit while canyon echoes rumble away.
         { "Earthsplitter", "Cinematic Hits",
@@ -293,7 +293,7 @@ const std::vector<FactoryPreset>& factoryPresets()
             { "s_hi_mult", 0.5f } } },
         // Metallic hits: the silo's resonances and a tuned resonator ringing in octaves on E.
         { "Forged in Steel", "Cinematic Hits",
-          { { "m_size", 70 }, { "c_on", 1 }, { "c_ir", 1 }, { "c_level", 50 }, { "tm_on", 1 }, { "tm_mix", 35 },
+          { { "m_size", 70 }, { "c_on", 1 }, { "c_ir", 2 }, { "c_level", 40 }, { "tm_on", 1 }, { "tm_mix", 35 },
             { "tm_blur", 0 }, { "tm_res_amt", 35 }, { "tm_res_root", 52 }, { "tm_res_chord", 1 }, { "tm_res_decay", 3.5f },
             { "tm_res_bright", 65 }, { "s_decay", 3 }, { "s_mix", 24 }, { "s_hi_mult", 0.7f }, { "im_on", 1 }, { "im_drop", 25 },
             { "im_tail", 40 }, { "t_on", 1 }, { "t_sat_drive", 20 } } },
@@ -306,7 +306,7 @@ const std::vector<FactoryPreset>& factoryPresets()
         // Glassy, shattering hits: octave and two-octave shimmer and a spray of pitched grains.
         { "Shard Storm", "Cinematic Hits",
           { { "m_size", 68 }, { "m_air", 25 }, { "s_shim_mode", 1 }, { "s_shim_pitch", 12 }, { "s_shim_pitch2", 24 },
-            { "s_shim_amt", 18 }, { "s_decay", 3.2f }, { "s_mix", 26 }, { "s_hi_mult", 0.9f }, { "s_hicut", 16000 },
+            { "s_shim_amt", 18 }, { "s_decay", 2.2f }, { "s_mix", 26 }, { "s_hi_mult", 0.9f }, { "s_hicut", 16000 },
             { "s_locut", 200 }, { "tm_on", 1 }, { "tm_mix", 35 }, { "tm_blur", 0 }, { "tm_grain_amt", 45 },
             { "tm_grain_size", 60 }, { "tm_grain_dens", 45 }, { "tm_grain_spray", 85 }, { "tm_grain_pitch", 12 },
             { "tm_grain_prand", 7 }, { "tm_grain_rev", 30 }, { "tm_grain_pan", 95 }, { "im_on", 1 }, { "im_drop", 0 },
@@ -314,7 +314,7 @@ const std::vector<FactoryPreset>& factoryPresets()
 
         // -------------------------------------------------- Ambient/Drones
         { "Eternal Dusk", "Ambient/Drones",
-          { { "m_size", 88 }, { "m_air", 20 }, { "s_decay", 5 }, { "s_mix", 35 }, { "s_shim_amt", 15 }, { "tm_on", 1 }, { "tm_mix", 50 },
+          { { "m_size", 88 }, { "m_air", 20 }, { "s_decay", 3.7f }, { "s_mix", 35 }, { "s_shim_amt", 10 }, { "tm_on", 1 }, { "tm_mix", 50 },
             { "tm_blur", 70 }, { "tm_mode", 1 }, { "tm_window", 3 }, { "tm_smear", 60 } } },
         { "Dead Star Drone", "Ambient/Drones",
           { { "m_size", 85 }, { "s_decay", 5 }, { "s_mix", 33 }, { "tm_on", 1 }, { "tm_mix", 45 }, { "tm_blur", 45 }, { "tm_res_amt", 40 },
@@ -348,10 +348,10 @@ const std::vector<FactoryPreset>& factoryPresets()
         { "Hymn of Giants", "Ambient/Drones",
           { { "m_size", 78 }, { "tm_on", 1 }, { "tm_mix", 45 }, { "tm_blur", 40 }, { "tm_mode", 1 }, { "tm_window", 3 },
             { "tm_res_amt", 40 }, { "tm_res_root", 38 }, { "tm_res_chord", 2 }, { "tm_res_decay", 7 }, { "tm_res_bright", 45 },
-            { "s_decay", 5.5f }, { "s_mix", 34 }, { "s_shim_amt", 10 }, { "s_hi_mult", 0.55f } } },
+            { "s_decay", 4.7f }, { "s_mix", 34 }, { "s_shim_amt", 6 }, { "s_hi_mult", 0.55f } } },
         // Ice crystals: octave-up grains and multi-resolution blur over a bright, high-passed plate.
         { "Permafrost", "Ambient/Drones",
-          { { "m_size", 70 }, { "m_air", 30 }, { "s_algo", 1 }, { "s_decay", 5 }, { "s_mix", 32 }, { "s_locut", 220 },
+          { { "m_size", 70 }, { "m_air", 30 }, { "s_algo", 1 }, { "s_decay", 4.2f }, { "s_mix", 32 }, { "s_locut", 220 },
             { "s_hi_mult", 0.9f }, { "s_hicut", 16000 }, { "s_shim_amt", 8 }, { "tm_on", 1 }, { "tm_mix", 40 },
             { "tm_blur", 30 }, { "tm_mode", 1 }, { "tm_window", 2 }, { "tm_smear", 80 }, { "tm_grain_amt", 40 },
             { "tm_grain_size", 180 }, { "tm_grain_dens", 20 }, { "tm_grain_spray", 60 }, { "tm_grain_pitch", 12 },
@@ -361,14 +361,14 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 66 }, { "d_on", 1 }, { "d_mode", 0 }, { "d_div", 11 }, { "d_fb", 72 }, { "d_level", 32 },
             { "d_to_verb", 50 }, { "d_mod", 45 }, { "d_hicut", 3000 }, { "d_locut", 300 }, { "s_algo", 1 }, { "s_decay", 4 },
             { "s_mix", 30 }, { "s_hi_mult", 0.45f }, { "t_on", 1 }, { "t_sat_drive", 25 }, { "mo_on", 1 }, { "mo_filt_type", 1 },
-            { "mo_filt_cut", 8000 }, { "mo_filt_res", 10 }, { "sf_tilt", -1 } } },
+            { "mo_filt_cut", 8000 }, { "mo_filt_res", 10 }, { "sf_tilt", -1 }, { "s_hicut", 9000 } } },
 
         // ----------------------------------------------------- Witch House
         { "Coven", "Witch House",
           { { "m_size", 70 }, { "s_algo", 1 }, { "s_decay", 4 }, { "s_mix", 35 }, { "s_hi_mult", 0.35f }, { "sf_tilt", -1.5f },
             { "t_on", 1 }, { "t_oct_m1", 35 }, { "t_dist_amt", 15 }, { "t_dist_tone", 1500 }, { "mo_on", 1 }, { "mo_filt_type", 1 },
             { "mo_filt_cut", 2800 }, { "mo_filt_res", 35 }, { "mo_l1_rate", 0.07f }, { "mo_s1_src", 1 }, { "mo_s1_dst", 10 },
-            { "mo_s1_amt", 45 } } },
+            { "mo_s1_amt", 45 }, { "s_hicut", 8000 } } },
         { "Ritual Haze", "Witch House",
           { { "m_size", 74 }, { "s_decay", 4 }, { "s_mix", 30 }, { "s_hi_mult", 0.4f }, { "sf_tilt", -2 }, { "tm_on", 1 }, { "tm_mix", 45 },
             { "tm_blur", 35 }, { "tm_grain_amt", 50 }, { "tm_grain_pitch", -12 }, { "tm_grain_size", 260 }, { "tm_grain_dens", 24 },
@@ -382,7 +382,7 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 66 }, { "s_algo", 1 }, { "s_decay", 3.5f }, { "s_mix", 32 }, { "s_hi_mult", 0.3f }, { "t_on", 1 },
             { "t_ens_amt", 40 }, { "t_ens_mode", 3 }, { "l_on", 1 }, { "l_smile", 35 }, { "l_ott_depth", 15 } } },
         { "Grave Bloom", "Witch House",
-          { { "m_size", 78 }, { "s_decay", 4 }, { "s_mix", 32 }, { "s_hi_mult", 0.4f }, { "s_shim_mode", 2 }, { "s_shim_pitch", -12 },
+          { { "m_size", 78 }, { "s_decay", 3.2f }, { "s_mix", 32 }, { "s_hi_mult", 0.4f }, { "s_shim_mode", 2 }, { "s_shim_pitch", -12 },
             { "s_shim_amt", 30 }, { "s_swell", 50 }, { "sf_tilt", -1 } } },
         // Chopped-and-screwed vocal: a loud octave-down shadow voice, ducked dark plate, tunnel.
         { "Screwed Prayer", "Witch House",
@@ -422,7 +422,7 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 85 }, { "m_weight", 45 }, { "s_decay", 3 }, { "im_on", 1 }, { "im_braam", 1 }, { "im_drop", 60 },
             { "im_tail", 60 }, { "c_on", 1 }, { "c_ir", 4 }, { "c_level", 40 } } },
         { "Epic Rise", "Trailer",
-          { { "m_size", 80 }, { "m_width", 35 }, { "s_decay", 4 }, { "s_mix", 30 }, { "s_swell", 70 }, { "s_shim_amt", 20 } } },
+          { { "m_size", 80 }, { "m_width", 35 }, { "s_decay", 2.6f }, { "s_mix", 30 }, { "s_swell", 70 }, { "s_shim_amt", 19 } } },
         { "War Drums of Ur", "Trailer",
           { { "m_size", 70 }, { "m_weight", 30 }, { "s_decay", 2.6f }, { "s_mix", 24 }, { "s_er_level", 50 }, { "l_on", 1 },
             { "l_ott_depth", 38 }, { "l_ny_amt", 40 }, { "l_ts_attack", 25 }, { "im_on", 1 }, { "im_tail", 45 }, { "im_drop", 35 } } },
@@ -449,7 +449,7 @@ const std::vector<FactoryPreset>& factoryPresets()
           { { "m_size", 72 }, { "m_air", 15 }, { "mo_on", 1 }, { "mo_depth", 80 }, { "mo_filt_type", 3 }, { "mo_filt_cut", 150 },
             { "mo_filt_res", 20 }, { "mo_l1_shape", 2 }, { "mo_l1_sync", 1 }, { "mo_l1_div", 2 }, { "mo_s1_src", 1 },
             { "mo_s1_dst", 10 }, { "mo_s1_amt", 45 }, { "mo_s2_src", 1 }, { "mo_s2_dst", 5 }, { "mo_s2_amt", 40 },
-            { "mo_s3_src", 1 }, { "mo_s3_dst", 3 }, { "mo_s3_amt", 25 }, { "s_decay", 4 }, { "s_mix", 30 }, { "s_shim_amt", 10 },
+            { "mo_s3_src", 1 }, { "mo_s3_dst", 3 }, { "mo_s3_amt", 25 }, { "s_decay", 3.4f }, { "s_mix", 30 }, { "s_shim_amt", 8 },
             { "s_swell", 30 } } },
         // Driving ostinatos: dotted-sixteenth echoes in a tight scoring stage, transient punch.
         { "Ostinato Engine", "Trailer",
@@ -477,7 +477,7 @@ const std::vector<FactoryPreset>& factoryPresets()
         // 100 % wet vocal plate for an aux send, ducked by its own input.
         { "Plate Send", "Utility",
           { { "w_on", 0 }, { "s_algo", 1 }, { "s_mix", 100 }, { "s_decay", 1.8f }, { "s_predelay", 40 }, { "s_locut", 250 },
-            { "s_hicut", 12000 }, { "s_hi_mult", 0.75f }, { "s_er_level", 15 }, { "s_duck", 25 }, { "s_distance", 0 } } },
+            { "s_hicut", 8000 }, { "s_hi_mult", 0.75f }, { "s_er_level", 15 }, { "s_duck", 25 }, { "s_distance", 0 } } },
         // 100 % wet quarter-note ping-pong echoes for an aux send, filtered, no reverb.
         { "Quarter Echo Send", "Utility",
           { { "w_on", 0 }, { "s_on", 0 }, { "s_mix", 100 }, { "d_on", 1 }, { "d_mode", 1 }, { "d_div", 9 }, { "d_fb", 40 },

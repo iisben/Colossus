@@ -74,6 +74,11 @@ metallic. "Dense after" is when the echoes are as dense as noise (90 %).
 Not proven by measurement: whether the modulation sounds lush rather than busy, and which of these reverbs is nicer.
 Small rooms remain 0.6 dB behind Valhalla. The plate is brighter than before (it used to lose its highs).
 
+High Decay: turning it down used to make the reverb start brighter, because the energy of the highs was kept constant.
+Only half of it is made up for now, so the sound no longer gets brighter.
+
+With shimmer the tail now lasts as long as Decay says. Before, 20 % of dual shimmer shortened it by a third.
+
 CPU: hall 0.9 % of one core as before; plate 1.0 % (was 0.4 %).
 
 ## 3. Convolution

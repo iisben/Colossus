@@ -726,3 +726,24 @@ TEST_CASE ("Grains: attacks stay crisp", "[quality][texture]")
     CHECK (starts >= 10);
     CHECK (sum / std::max (1, starts) > 1.8);
 }
+
+TEST_CASE ("Reverb: less High Decay never sounds brighter", "[quality][reverb]")
+{
+    const auto in = pinkNoise (kFs, 5.0, 0.05f, 9);
+    for (float algo : { 0.0f, 1.0f })
+    {
+        double before = -200.0;
+        for (float decay : { 0.2f, 0.5f, 1.0f })
+        {
+            const auto out = renderWith (with (kSpace, { { "s_algo", algo }, { "s_hi_mult", decay }, { "s_decay", 3.0f } }), in, { kFs, 256 });
+            const auto lows = lowPassed (out, kFs, 4000.0);
+            auto highs = out;
+            for (int ch = 0; ch < 2; ++ch)
+                highs.addFrom (ch, 0, lows, ch, 0, lows.getNumSamples(), -1.0f);
+            const double tone = toDb (rmsCh (highs, 0, sec (2.0, kFs), sec (2.5, kFs)) / rmsCh (lows, 0, sec (2.0, kFs), sec (2.5, kFs)));
+            INFO ("algorithm " << algo << ", High Decay " << decay << ": highs against lows " << tone << " dB (before " << before << ")");
+            CHECK (tone > before - 0.4);
+            before = tone;
+        }
+    }
+}

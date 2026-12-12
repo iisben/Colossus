@@ -122,7 +122,9 @@ void SpaceModule::designFilters (float loMult, float hiMult, float loX, float hi
     if (std::abs (hiMult - dHiMult) > 1e-3f || std::abs (hiX - dHiX) > 0.5f)
     {
         for (auto& b : tcHi)
-            b.highShelf (fs, hiX, -10.0 * std::log10 (std::max (0.05f, hiMult)), 0.6);
+            // Only half of what the shorter decay takes away comes back, so less
+            // High Decay also sounds darker.
+            b.highShelf (fs, hiX, -5.0 * std::log10 (std::max (0.05f, hiMult)), 0.6);
         dHiMult = hiMult;
         dHiX = hiX;
     }
