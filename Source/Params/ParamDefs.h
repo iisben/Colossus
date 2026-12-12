@@ -132,7 +132,7 @@
     X(sLoX,        "s_lo_x",       "Low Cross",        Float, 80, 1000, 250, Log, 0, "Hz", "", Space, "Character") \
     X(sHiX,        "s_hi_x",       "High Cross",       Float, 1000, 12000, 4000, Log, 0, "Hz", "", Space, "Character") \
     X(sDamp,       "s_damp",       "Air Absorption",   Float, 0, 100, 35, Lin, 0, "%", "", Space, "Character") \
-    X(sModDepth,   "s_mod_depth",  "Mod Depth",        Float, 0, 100, 35, Lin, 0, "%", "", Space, "Character") \
+    X(sModDepth,   "s_mod_depth",  "Reverb Mod",       Float, 0, 100, 35, Lin, 0, "%", "", Space, "Character") \
     X(sModRate,    "s_mod_rate",   "Mod Rate",         Float, 0.05f, 5, 0.5f, Log, 0, "Hz", "", Space, "Character") \
     X(sLoCut,      "s_locut",      "Wet Low Cut",      Float, 20, 1000, 60, Log, 0, "Hz", "", Space, "Character") \
     X(sHiCut,      "s_hicut",      "Wet High Cut",     Float, 1000, 20000, 14000, Log, 0, "Hz", "", Space, "Character") \
@@ -177,7 +177,7 @@
     X(tmFreeze,    "tm_freeze",    "Spectral Freeze",  Bool, 0, 1, 0, Lin, 0, "", "", Time, "Spectral") \
     X(tmGrainAmt,  "tm_grain_amt", "Granular",         Float, 0, 100, 0, Lin, 0, "%", "", Time, "Granular") \
     X(tmGrainSize, "tm_grain_size","Grain Size",       Float, 10, 500, 120, Log, 0, "ms", "", Time, "Granular") \
-    X(tmGrainDens, "tm_grain_dens","Density",          Float, 1, 100, 18, Log, 0, "/s", "", Time, "Granular") \
+    X(tmGrainDens, "tm_grain_dens","Grain Density",    Float, 1, 100, 18, Log, 0, "/s", "", Time, "Granular") \
     X(tmGrainSpray,"tm_grain_spray","Spray",           Float, 0, 100, 40, Lin, 0, "%", "", Time, "Granular") \
     X(tmGrainPitch,"tm_grain_pitch","Grain Pitch",     Int, -24, 24, 0, Lin, 0, "st", "", Time, "Granular") \
     X(tmGrainPRand,"tm_grain_prand","Pitch Random",    Float, 0, 12, 0, Lin, 0, "st", "", Time, "Granular") \
@@ -282,6 +282,6 @@ float fromNormalised (const ParamSpec& s, float norm) noexcept;
 
 // Musical note divisions (in quarter-note beats) for the tempo-sync choices.
 float noteDivisionBeats (int choiceIndex) noexcept;    // COLOSSUS_DIVS
-float lfoDivisionBeats (int choiceIndex) noexcept;     // COLOSSUS_LFO_DIVS
+double lfoDivisionBeats (int choiceIndex) noexcept;    // COLOSSUS_LFO_DIVS
 
 } // namespace colossus

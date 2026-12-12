@@ -68,14 +68,19 @@ void ParamEngine::update()
         const float lo = floorN[ui], hi = juce::jmax (floorN[ui], ceilN[ui]);
         const float mo = dsp::isFinite (macroOff[ui]) ? macroOff[ui] : 0.0f;
         const float target = juce::jlimit (lo, hi, juce::jlimit (0.0f, 1.0f, lastRawN[ui] + mo));
-        const float diff = target - curN[ui];
-        if (first)
-            curN[ui] = target;
-        else if (std::abs (diff) > 1.0e-6f)
-            curN[ui] = std::abs (diff) < 2.0e-5f ? target : curN[ui] + diff * alpha[ui];
+        auto glide = [this, ui] (float& v, float t) {
+            const float diff = t - v;
+            if (first)
+                v = t;
+            else if (std::abs (diff) > 1.0e-6f)
+                v = std::abs (diff) < 2.0e-5f ? t : v + diff * alpha[ui];
+        };
+        glide (curN[ui], target);
+        glide (floorCur[ui], lo);
+        glide (ceilCur[ui], hi);
 
         const float md = dsp::isFinite (modOff[ui]) ? modOff[ui] : 0.0f;
-        const float e = juce::jlimit (lo, hi, juce::jlimit (0.0f, 1.0f, curN[ui] + md));
+        const float e = juce::jlimit (floorCur[ui], juce::jmax (floorCur[ui], ceilCur[ui]), juce::jlimit (0.0f, 1.0f, curN[ui] + md));
         if (first || e != effN[ui])
         {
             effN[ui] = e;

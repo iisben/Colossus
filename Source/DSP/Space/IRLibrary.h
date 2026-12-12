@@ -5,8 +5,9 @@
 namespace colossus
 {
 // Impulse responses for SPACE's convolution engine: the five factory IRs
-// generated at build time (Tools/IRGen) and embedded as binary data, or a
-// user file (WAV / AIFF).  Decoding allocates: message / loader thread only.
+// generated at build time (tools/IRGen) and embedded as binary data, or a
+// user file (WAV / AIFF / FLAC).  Decoding allocates: never call it on the
+// audio thread.
 struct IRLibrary
 {
     static constexpr int kNumFactory = 5;

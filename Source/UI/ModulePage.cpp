@@ -13,7 +13,7 @@ class IrRow final : public juce::Component, public juce::SettableTooltipClient
 public:
     explicit IrRow (ColossusAudioProcessor& p) : proc (p), shown (p.getUserImpulseName())
     {
-        const juce::String tip ("USER IMPULSE  |  load your own impulse response (WAV or AIFF)  |  selects Impulse: User; the path is stored with the session");
+        const juce::String tip ("USER IMPULSE  |  load your own impulse response (WAV, AIFF or FLAC)  |  selects Impulse: User; the path is stored with the session");
         setTooltip (tip);
         load.setButtonText ("LOAD IR");
         load.setTooltip (tip);

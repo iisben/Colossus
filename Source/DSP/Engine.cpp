@@ -36,12 +36,14 @@ void Engine::prepare (double sampleRate, int, bool nonRealtime)
     byR.prepare (latency + kTick + 4);
     corrA = onePoleCoeff (0.3f, fs);
     reset();
+    starting = true;
 }
 
-void Engine::reset()
+// Clears everything and starts settled: no glide, no module fading in.
+void Engine::reset (bool keepAutoGain)
 {
-    // Start settled at the effective values: macro offsets and Braam limits
-    // are applied before the smoothers are snapped (no glide at start-up).
+    // The effective values first: macro offsets and Braam limits are applied
+    // before the smoothers are snapped.
     braamActive = false;
     params.clearLimits();
     params.clearModOffsets();
@@ -49,18 +51,22 @@ void Engine::reset()
     macros.apply (params);
     applyBraam (params.on (P::imOn) && params.on (P::imBraam));
     params.reset();
+    // One control tick tells the modules their settings, then their reset
+    // lands on them.  The two that move the settings of others go first.
+    modMatrix.reset();
+    impact.reset();
+    tickPpq = play.ppq;
+    controlTick();
     tickPos = 0;
     dryL.reset();
     dryR.reset();
     byL.reset();
     byR.reset();
-    resetDsp();
+    resetDsp (keepAutoGain);
     nanCooldown = 0;
     recoverFade.reset (1.0f);
-    inGain.reset (dbToGain (params.get (P::inTrim)));
-    outGain.reset (dbToGain (params.get (P::outGain)));
-    mixRamp.reset (params.get (P::mix) * 0.01f);
-    bypass.setTarget (params.on (P::bypass));
+    for (auto* r : { &inGain, &outGain, &mixRamp })
+        r->reset (r->target);
     bypass.snap();
     for (int c = 0; c < 2; ++c)
         inPk[c] = inSq[c] = outPk[c] = outSq[c] = 0.0f;
@@ -70,9 +76,10 @@ void Engine::reset()
 
 // Clears every piece of signal state (filters, delay lines, reverbs, analysis)
 // without touching the parameter smoothers.  Allocation-free.
-void Engine::resetDsp() noexcept
+void Engine::resetDsp (bool keepAutoGain) noexcept
 {
-    inLoud.reset();
+    if (! keepAutoGain)
+        inLoud.reset();
     splitter.reset();
     analysis.reset();
     weight.reset();
@@ -84,7 +91,8 @@ void Engine::resetDsp() noexcept
     modMatrix.reset();
     motion.reset();
     impact.reset();
-    safety.reset();
+    lastHits = impact.hitCount();   // the count restarts: that is not a hit
+    safety.reset (keepAutoGain);
 }
 
 // A NaN / Inf escaped a module (it would otherwise live forever in a feedback
@@ -139,6 +147,13 @@ void Engine::process (float* L, float* R, int numSamples, bool hostBypass, const
 {
     forceBypass = hostBypass;
     play = info;
+    // A host may restore the settings after prepare(), and the tempo only comes
+    // with the audio: settle again right before the first sample.  Auto Gain
+    // keeps its level over a restart (there is none yet after prepare()), or
+    // every press of Play would begin at the wrong one.  A bounce does not: it
+    // must not depend on what was played before.
+    if (starting.exchange (false))
+        reset (! offline.load (std::memory_order_relaxed));
     int pos = 0;
     while (pos < numSamples)
     {

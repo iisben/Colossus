@@ -53,7 +53,14 @@ public:
 
     void prepare (double rate, int maxBlock, int factor);
     void reset();
-    void setParams (float ceilingGain, bool clipOn) noexcept { ceiling = ceilingGain; clip = clipOn; }
+    // settle: the soft clipper is in or out at once, without a fade.
+    void setParams (float ceilingGain, bool clipOn, bool settle) noexcept
+    {
+        ceiling = ceilingGain;
+        clip.setTarget (clipOn);
+        if (settle)
+            clip.snap();
+    }
     void process (float* L, float* R, int n) noexcept;
     int getBaseLatency() const noexcept { return laBase; }
     float takeMinGain() noexcept { const float g = minGain; minGain = 1.0f; return g; }
@@ -67,7 +74,7 @@ private:
     double sum = 0.0;
     int ringPos = 0, window = 1, la = 0, laBase = 0;
     float rel = 0.0f, relA = 0.0f, ceiling = 1.0f, minGain = 1.0f;
-    bool clip = true;
+    dsp::Enabler clip;
 };
 
 // SAFETY: always the last stage.
@@ -78,7 +85,7 @@ class SafetyModule
 {
 public:
     void prepare (double fs, int maxBlock);
-    void reset();
+    void reset (bool keepAutoGain = false);
     void updateControl (const ParamEngine& pe, int osTargetLog2, const LoudnessMeter& input);
     void processWet (float* L, float* R, int n) noexcept;
     void processOutput (float* L, float* R, int n) noexcept;
@@ -89,16 +96,18 @@ public:
 
 private:
     void designTone();
+    void clearUnusedFilters (bool all) noexcept;
 
     double fs = 48000.0;
-    dsp::Enabler enable;
+    dsp::Enabler enable, bassMono, monoSafe;
+    bool settle = true;   // first control tick after reset(): no fades
     dsp::DCBlocker dcL, dcR;
     dsp::LR4 sideHP;
     dsp::Biquad tiltLoL, tiltLoR, tiltHiL, tiltHiR, lcLoL, lcLoR, lcHiL, lcHiR;
     LoudnessMeter outMeter;
     dsp::Ramp agRamp;
 
-    bool bassMono = true, monoSafe = true, autoGain = true;
+    bool autoGain = true;
     float bassFreq = 120.0f, tilt = 0.0f, lcAmt = 0.5f;
     float designedBassFreq = -1.0f, designedTilt = 1000.0f, designedLcLo = 1000.0f, designedLcHi = 1000.0f;
     float agDb = 0.0f, agSmoothA = 0.0f;

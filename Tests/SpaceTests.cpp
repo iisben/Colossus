@@ -370,6 +370,35 @@ TEST_CASE ("Delay feedback stays bounded at maximum", "[space][delay]")
     }
 }
 
+TEST_CASE ("Changing the delay mode and back brings no old echoes", "[space][delay]")
+{
+    // One second of noise, then silence.  The mode changes while the echoes
+    // still run and changes back long after they have died away.
+    const double fs = 48000.0;
+    const auto in = withSilence (pinkNoise (fs, 1.0, 0.2f), fs, 6.0);
+    const int away = sec (1.1, fs) / 256 * 256, back = sec (5.5, fs) / 256 * 256;
+    for (int mode : { 0, 1, 2 })
+        for (int other : { 0, 1, 2 })
+        {
+            if (other == mode)
+                continue;
+            INFO ("mode " << mode << ", then " << other << ", then " << mode);
+            ColossusAudioProcessor p;
+            auto m = delayOnly();
+            m["d_mode"] = (float) mode;
+            m["d_fb"] = 30.0f;
+            setParams (p, m);
+            RenderOptions o;
+            o.onBlock = [&] (ColossusAudioProcessor& q, int pos) {
+                if (pos == away || pos == back)
+                    setParam (q, "d_mode", (float) (pos == away ? other : mode));
+            };
+            const auto out = render (p, in, o);
+            CHECK (peak (out, away, sec (0.3, fs)) > 1.0e-2f);   // echoes were running at the change
+            CHECK (peak (out, back) < 1.0e-4f);
+        }
+}
+
 TEST_CASE ("Switching reverb algorithm mid-stream is smooth", "[space][plate]")
 {
     const double fs = 48000.0;

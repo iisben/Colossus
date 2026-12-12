@@ -39,11 +39,14 @@ public:
         revStep = 1.0f / std::max (1.0f, 0.02f * (float) fs);
         reset();
     }
-    void reset() noexcept
+    // fadeIn > 0 (samples): the input fades in, see kFeedFadeMs.
+    void reset (int fadeIn = 0) noexcept
     {
         line.reset();
         setPhase (0.0f);
         revMix = reverse ? 1.0f : 0.0f;
+        feed.reset (0.0f);
+        feed.set (1.0f, fadeIn);
     }
     void setRatio (float r) noexcept { ratio = std::max (0.05f, std::min (4.0f, r)); }
     float getWindowSamples() const noexcept { return window; }
@@ -75,7 +78,7 @@ public:
 
     float process (float x) noexcept
     {
-        line.push (x);
+        line.push (feed.next() * x);
         const float target = reverse ? 1.0f : 0.0f;
         if (revMix == target)
             return reverse ? processReverse() : processForward();
@@ -167,6 +170,7 @@ private:
 
     double fs = 48000.0;
     DelayLine line;
+    Ramp feed;
     int bufLen = 4096, search = 256, step = 2;
     float ratio = 1.0f, window = 2048.0f, maxWindow = 4096.0f, offset = 2.0f;
     float ph[2] { 0.0f, 0.5f }, d[2] { 2.0f, 2.0f }, revPhase = 0.0f;

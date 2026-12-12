@@ -50,7 +50,7 @@ private:
 
     double fs = 48000.0;
     std::vector<float> buf[2];
-    int64_t mask = 0, w = 0;
+    int64_t mask = 0, w = 0;   // w: samples recorded since the last reset
     Grain grains[kVoices];
     double untilNext = 0.0;
     GranularParams prm;

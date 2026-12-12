@@ -1,12 +1,13 @@
 # COLOSSUS — progress
 
-**Status:** DONE — all milestones M1–M17 complete; Definition of Done (Section 11) met. After 1.0: audit + 50 presets, below.
+**Status:** DONE — all milestones M1–M17 complete; Definition of Done (Section 11) met. After 1.0: audit + 50 presets, then the
+follow-up fixes, both below.
 
 ## Audit after 1.0 (December 2026)
 
 **Scope.** Every source file, for real-time safety, numerical stability, parameter smoothing, state recall and
-behaviour in a host; then 50 new factory presets. (The brief named docs/ARCHITECTURE.md, which does not exist; README,
-DECISIONS and this file served instead.)
+behaviour in a host; then 50 new factory presets. (The brief named docs/ARCHITECTURE.md, which did not exist yet;
+README, DECISIONS and this file served instead. It was written right after the audit.)
 
 **Fixed, most severe first.** Regression tests are in `Tests/AuditTests.cpp`. Items 1–4 and the three
 measured clicks in item 7 were confirmed by running them against a build of the 1.0 code; the rest were found by
@@ -30,8 +31,9 @@ reading the code.
    IRs were switched quickly, clicked on a cold kernel and accepted kernels built for another sample rate.
 10. A missing user impulse failed silently (now "(not found)"); the root note rejected note names like "F#2".
 
-**Left as is.** Engaging TIME clears its granular ring with a memset on the audio thread (worst block measured 0.26 ms
-at 192 kHz / 256). FLAC user impulses were suspected but load through Core Audio (test added).
+**Left as is.** Engaging TIME cleared its granular ring with a memset on the audio thread (worst block measured 0.26 ms
+at 192 kHz / 256); fixed since, see the follow-up fixes. FLAC user impulses were suspected but load through Core Audio
+(test added).
 
 **50 presets** (98 in all; listed in MANUAL.md). Built for real sessions: aux-send returns, tempo-locked movement,
 mono-safe bass, transient-driven hits. Measured in `Tests/PresetLabTests.cpp` (hidden `[.presetlab]`) against the 1.0
@@ -43,6 +45,148 @@ measurement and musical reasoning, not by ear. A listening pass in a DAW is stil
 realtime-allocation and mono tests now cover 98 presets). `scripts/bench.sh`: default 1.6–1.7 %, presets 0.8–5.2 %, every
 module at maximum 8.3 % (the 1.0 code on the same day: 1.6 / up to 5.1 / 7.9–8.0 %). `scripts/validate.sh`: pluginval
 strictness 10 passes on the installed VST3 and AU; `auval -v aufx Clss Bnra` passes.
+
+## Follow-up fixes
+
+Writing `docs/ARCHITECTURE.md` turned up 14 more issues. They are fixed here, together with the one the audit had left
+as is. The new regression tests are in `Tests/AuditTests.cpp`; each was seen to fail when the code it guards was broken on
+purpose.
+
+1. The recovery from a NaN inside the chain (audit, item 1) had no test. Now every stage is run on NaNs in turn.
+2. CMake looked for `Tools/IRGen`, but the folder is `tools/IRGen`. On a case-sensitive disk the plug-in was built
+   without its five factory impulses, and without an error. The path is correct now and a missing generator stops CMake.
+3. `scripts/test.sh` and `scripts/bench.sh` failed on a fresh clone (no `logs/` folder), and `scripts/build.sh` needed
+   ccache, which the README calls optional.
+4. Synced S&H and Drift took other random values on every loop pass and every bounce. The values now belong to the song
+   position. Occult Signal and Witchlight Arp, the two factory presets that use a synced S&H, therefore have a new
+   pattern while the host plays. Their loudness over 160 s of drums and pad moved by no more than 0.15 dB.
+5. Switching TIME or the convolution on cleared 8 and 37 MB of buffers on the audio thread (sizes at 192 kHz). Those
+   buffers are now marked empty instead. At 192 kHz / 64 samples (0.33 ms per block) switching the convolution on costs
+   0.003 ms instead of 0.16 ms, TIME 0.03 instead of 0.07 ms, SPACE with the convolution in use 0.06 instead of 0.22 ms.
+6. The impact light could flash once when playback was prepared again after a hit.
+7. Leftovers in the code: a second table of LFO note lengths, three unused values in the mod matrix, a plate level
+   constant of 1.0 whose comment named a test that does not exist, and FLAC missing from the LOAD IR hint.
+8. README, MANUAL and this file: what the Oversampling setting covers, where impulses are prepared, the number of
+   macros and tests, the missing `docs/`.
+9. Two pairs of parameters had the same name in a host's automation menu (found with Plug-in Bench while verifying).
+   TIME's Density is now Grain Density and SPACE's Mod Depth is Reverb Mod, as the mod matrix already called them. The
+   parameter IDs are the same, so sessions, presets and automation are not affected.
+10. SPACE's delay replayed old echoes after Multitap. That mode left the second delay line standing still, so going back
+    to Stereo or Ping-Pong played whatever the line still held, however old. Stepping through presets was enough:
+    Quarter Echo Send, Countdown, Quarter Echo Send gave echoes at -12 dB after 20 s of silence. The unused line now
+    runs on silence. Found while checking the fixes above; the test is in `Tests/SpaceTests.cpp`.
+11. Switching SPACE off and on again replayed the convolution's old tail, however old, at nearly full level (-1 dB in
+    the test). SIZE or Braam did the same where they switch SPACE on. SPACE stopped without marking the convolution as
+    stopped, so it was not emptied on the way back. This was in from the start of the convolution (M12), and 18 presets
+    use it.
+12. Filters did the same, more quietly: a control moved away during music and back in silence let out a few
+    milliseconds of old sound, mostly between -60 and -30 dB, up to -10 dB for Bass Mono after loud, wide material.
+    Some filters stood still while their control was off (Bass Mono, Tilt, Loudness Comp, SAFETY's own switch, Ensemble,
+    Distance, Decorrelation, Haas); they are now cleared or follow the signal. The plate's damping filter closed
+    completely at very short decays (Decay, High Decay, Damping, Size); it now stays open by 1 Hz.
+13. Distance's filter also clicked in the direct sound when the reverb came on while the delay ran (step 0.13 →
+    0.00004) and when Distance was raised from 0 (0.041 → 0.0004).
+14. Switches and layers that clicked, all of them since 1.0. Bass Mono, Mono Safe and Soft Clip switched from one sample
+    to the next, Auto Gain took Loudness Comp away at once, and Braam's limits made SPACE's settings jump. They fade or
+    glide now. A layer of THICKNESS (Doubler, Unison, +1 Oct, +7 Semis, Ensemble) or TIME's grain cloud that came in
+    during playback recorded the middle of the sound as a step and played it one delay later. Its input fades in over
+    10 ms now, except at the start of playback. Largest step with a 60 Hz tone (0.3 left, 0.15 right unless noted):
+
+    | Switch | before | after |
+    |---|---|---|
+    | Bass Mono off | -23 dB | -83 dB |
+    | Mono Safe off (side louder than mid) | -19 dB | -81 dB |
+    | Soft Clip off (tone at 0.9) | -29 dB | -83 dB |
+    | Auto Gain off, with Loudness Comp | -36 dB | -61 dB |
+    | Doubler 0 → 40 / THICKNESS on with it | -28 / -24 dB | -80 / -77 dB |
+    | Unison, +1 Oct, +7 Semis 0 → 40 | -35, -27, -27 dB | -86, -73, -79 dB |
+    | TIME on with grains | -18 dB | -72 dB |
+    | Braam on while SPACE runs | -32 dB | -65 dB |
+
+    With a chord instead of the tone, the treble at the moment of the switch no longer rises above the steady sound.
+15. Unison voices added during playback started right on top of the dry sound and took seconds to drift to their own
+    delays (3 ms and more). Since the audit they restart when they come in, but did so before their delay was set.
+16. The beginning of playback was wrong. The modules were reset before they knew their settings, so for the first 20 to
+    250 ms they faded in and their settings glided while the dry signal passed. It happened on the first start of a fresh
+    instance, when a host restored the settings after `prepareToPlay`, and when they had been changed while playback was
+    stopped. Anything that begins with a hit, as an offline render may, came out wrong: the 100 % wet send presets let the
+    dry hit through, the first 10 ms of Seance Radio and Occult Signal were some 20 dB too loud, and a reverb with 8
+    lines answered 11 dB too weakly. The tail reported before the first block was too short in 83 presets. Now the engine
+    settles right before the first sample, and every start with the same settings is the same to the last bit.
+17. A host can stop the plug-in without preparing playback again (VST3 `setProcessing`, Audio Unit `Reset`). Colossus
+    ignored that: old tails went on when playback started again, also into a bounce, and settings changed meanwhile glided
+    in. Such a stop now leads to a clean start. Auto Gain keeps the level it has learned, except in an offline render. The
+    search for leftovers found more that only `prepareToPlay` used to clear: the random generators of TIME's spectral
+    engine and grain cloud, the delay's drift, and a change of impulse that was still under way. The LFOs and IMPACT also
+    moved the settings of other modules from where they had stopped.
+
+**Verification.** `scripts/test.sh`: 107 test cases, 6337 assertions, all pass, 0 warnings. 204 renders compared with
+the audited code (every preset with the host stopped and playing, and everything on at four sample rates): bit-identical
+but for the two presets in item 4 while the host plays. `scripts/bench.sh`: default 1.6 %, presets 0.8–5.1 %, every
+module at maximum 8.3 %, as before. A fresh copy without `logs/` and without ccache, on a case-sensitive disk, builds
+with 0 warnings and passes the suite. `scripts/validate.sh`: pluginval strictness 10 passes on the VST3 and the AU, and
+so does auval. Plug-in Bench 1.1 (full run on the VST3, 39 checks): no failures. Two of its warnings stay. Memory that
+grows while playback is prepared over and over is freed memory that macOS keeps for a while: over 2000 cycles the heap
+stayed at 112 MB and the process levelled off. And mono output is refused because the brief asks for stereo out.
+
+Items 10 to 13 came after that. With them, `scripts/test.sh` passes 110 test cases with 6423 assertions and 0 warnings.
+Of 212 renders (every preset with the host stopped and playing, modules being switched on and off at four sample rates)
+208 are bit-identical to the code before them, all presets among them. The other four switch the reverb while the
+delay runs and differ from that moment on (the click of item 13). A search moved every parameter but the matrix's
+routing away during music and back in silence, 5600 times with six different base settings. Nothing comes back above
+-120 dB but tails that are still fading (delay, resonator, reverb). pluginval strictness 10 passes on the VST3 in the
+build folder. auval only sees an installed Audio Unit and has not been run again.
+
+Items 14 and 15 came next. With them, `scripts/test.sh` passes 112 test cases with 6478 assertions and 0 warnings. Of
+the same 212 renders 208 are bit-identical to the code before these two items, all presets among them; the other four
+switch TIME on while the sound runs. The search for old sound was repeated, 4276 changes in four rounds: nothing comes
+back. pluginval strictness 10 passes again on the VST3 in the build folder. `scripts/bench.sh`: default 1.7 %, presets
+0.8–5.2 %, every module at maximum 8.4 %, which is 0.1 points more than before.
+
+A second search moved every parameter but the matrix's routing 5034 times during a steady 60 Hz tone (wide, mostly side,
+loud). The controls of item 14 stay below -48 dB in every move, and nothing got louder. These still step above -40 dB:
+
+- the reverb (-25 dB) or the delay (-30 dB) coming in, left alone on purpose (see DECISIONS);
+- changes of the delay mode (-25 dB), of the reverb's algorithm, lines, matrix and shimmer mode, of TIME's window, mode
+  and chord, and of WIDTH's decorrelation type (-27 dB or less);
+- the convolution going out and WIDTH coming in (-35 dB or less);
+- knobs thrown across their whole range: Root -16 dB, Air Shelf -21 dB, the others -29 dB or less.
+
+Item 16 came next. With it, `scripts/test.sh` passes 119 test cases with 6751 assertions and 0 warnings.
+
+- Three starts were compared with that of a fresh instance: settings restored after `prepareToPlay`, another preset
+  played before, and a second start. All three are bit-identical in all 98 presets at 44.1, 48, 96 and 192 kHz, and so are
+  1423 single settings (every parameter at several values, all modules on). Before, none was, and 96 to 98 presets were
+  off by more than -40 dB in the first 0.3 s.
+- The sound after the start has not changed. With 2 s of silence before the music, the level of 118 renders moved by
+  0.001 dB (median) and 0.41 dB (worst). The old code moved as much between its own first and second start, because the
+  reverb's random movement went on from wherever it was.
+- The first block takes 0.08 ms at 48 kHz / 64 samples (median; before: 0.07 ms) and 0.22 ms at 192 kHz / 256 (0.18 ms),
+  out of 1.33 ms. It does not allocate.
+- 38 deliberate breaks, one at a time, covering every part of the change: each makes a test fail.
+- pluginval strictness 10 passes on the VST3 in the build folder. `scripts/bench.sh`: default 1.7 %, presets 0.8–5.2 %,
+  every module at maximum 8.4 %, as before. auval came after item 17.
+
+Item 17 came after that. `scripts/test.sh` now passes 121 test cases with 6814 assertions and 0 warnings.
+
+- An instance that has played other settings and was then stopped by the host starts like a fresh one, to the last bit:
+  half of the presets, and 1423 single settings (offline, so that Auto Gain starts over too). Before, all 98 presets went
+  on sounding after the stop, with a peak of -10 dB in the middle case.
+- Starts after `prepareToPlay` have not changed: 118 renders each at 48 and 96 kHz are bit-identical to the code before.
+- 15 deliberate breaks, one at a time: 14 make a test fail. The other one, a ramp that is over before any sound reaches
+  it, does not change a bit of the output.
+- pluginval strictness 10 passes on the VST3 in the build folder, and a full run of Plug-in Bench has no failures. It
+  warns that memory grows by 2.5 MB each time playback is prepared again. This is not a leak: over 49 preparations the
+  memory in use stays at 112.2 MB, and macOS keeps what was freed. The committed code does the same.
+- `scripts/bench.sh`: default 1.7 %, presets 0.8 to 5.3 %, everything at maximum 8.4 %, as before.
+
+On 12 December 2026 this build was installed with `scripts/validate.sh --no-build`: pluginval strictness 10 passes on the
+installed VST3 and Audio Unit, and auval passes. A small host also sent the installed Audio Unit a real `Reset` after two
+seconds of noise. In the silence that followed, the version installed before went on at -11 dB, the new one is silent
+(-140 dB).
+
+Which hosts send the call, and when, is known from their developers' lists and forums only: Logic when playback starts
+or jumps, Ableton Live when it stops. It has not been tried in a DAW.
 
 ## Final summary
 

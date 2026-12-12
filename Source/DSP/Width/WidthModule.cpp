@@ -17,10 +17,6 @@ void WidthModule::prepare (double sampleRate)
     allpass.prepare (fs);
     lfoInc = 0.37f / (float) fs;
     guardRel = onePoleCoeff (0.03f, fs);
-    seed = apSeed = -1;
-    type = -1;
-    vndLen = -1.0f;
-    designedX = -1.0f;
     reset();
 }
 
@@ -32,6 +28,8 @@ void WidthModule::reset()
     lfoPhase = 0.0f;
     for (auto* r : { &mix, &midGain, &sideGain, &width, &loW, &hiW, &haasAmt, &decorAmt, &monoAmt, &classicAmt, &typeFade })
         r->reset (r->target);
+    type = seed = apSeed = -1;   // the next control tick builds both decorrelators
+    vndLen = designedX = -1.0f;
 }
 
 // Signal state only (delay lines, filters, decorrelator histories): cleared
@@ -84,7 +82,7 @@ void WidthModule::updateControl (const ParamEngine& pe, bool engaged)
     const float newLen = pe.get (P::wdDecorLen);
     if (type < 0)
     {
-        // First control tick after prepare: build both engines, no fades.
+        // First control tick after reset(): build both engines, no fades.
         velvet.generate ((uint32_t) newSeed, newLen, false);
         allpass.generate ((uint32_t) newSeed, false);
         seed = apSeed = newSeed;
@@ -136,6 +134,12 @@ void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) no
         resetState();
         wasIdle = false;
     }
+    // A high-pass that is not in use stands still.  It is kept clear, or the
+    // sound it held would come out when its control is turned back up.
+    if (haasAmt.cur <= 0.0f || classicAmt.cur >= 1.0f)
+        haasHP.reset();
+    if (decorAmt.cur <= 0.0f)
+        decorHP.reset();
 
     for (int i = 0; i < n; ++i)
     {

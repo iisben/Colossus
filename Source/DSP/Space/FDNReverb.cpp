@@ -31,10 +31,7 @@ void FDNReverb::prepare (double sampleRate)
     for (int i = 0; i < 4; ++i)
         shifters[(size_t) i].prepare (fs, 110.0f);
     for (int i = 0; i < kMaxLines; ++i)
-    {
-        drift[(size_t) i].prepare (1234u + 977u * (uint32_t) i);
         modScale[(size_t) i] = 0.55f + 0.45f * std::fmod (0.618034f * (float) (i + 1), 1.0f);
-    }
     setStructure (N, matrix);
     reset();
 }
@@ -84,6 +81,8 @@ void FDNReverb::reset()
     shimRamp.reset (ctl.shimmer);
     inRamp.reset (ctl.inputGain * (1.0f - ctl.freeze));
     for (auto& m : mod) m.reset (0.0f);
+    for (int i = 0; i < kMaxLines; ++i)
+        drift[(size_t) i].prepare (1234u + 977u * (uint32_t) i);
     setControl (ctl);
 }
 

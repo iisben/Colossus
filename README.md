@@ -58,7 +58,7 @@ so hosts pick up the new build. Only Colossus' own bundles are replaced. User pr
 scripts/test.sh
 ```
 
-Runs the offline-render test suite (Catch2, 88 test cases): DSP correctness for every module, block-size
+Runs the offline-render test suite (Catch2, over 100 test cases): DSP correctness for every module, block-size
 invariance, latency, state round-trip, macro targets, the safety battery over every factory preset, realtime
 allocation checks, and the UI: a snapshot of every view (`build/ui-snapshots/`), a control for every parameter,
 synthetic pointer drags / clicks with their undo steps, and the paint cost of a frame. Prints one line per failure;
@@ -87,7 +87,7 @@ Source/
   Params/                X-macro parameter table, layout, smoothing engine (macro + mod offsets)
   DSP/Engine.*           the signal chain, control ticks, metering
   DSP/<Pillar>/          Weight, Thickness, Loudness, Width, Space, Time, Motion, Impact, Safety
-  DSP/Macro/             macro layer (SIZE and the seven macros)
+  DSP/Macro/             macro layer (SIZE, Width, Depth, Weight, Density, Air, Motion; Mix is the engine's dry/wet)
   DSP/Common, Analysis/  shared DSP (oversampling, pitch shifter, transient/tonal splitter)
   Presets/               factory presets, preset manager (user files, A/B), undo history
   UI/                    theme, controls (pillars, bars), telemetry models, the monument, level columns,
@@ -95,6 +95,7 @@ Source/
 Tests/                   offline-render tests (Catch2) and the CPU benchmark
 tools/IRGen/             build-time impulse response generator
 scripts/                 build, test, install, validate, bench
+docs/ARCHITECTURE.md     how the code fits together: signal chain, threads, parameters, state, NaN handling, tests
 ```
 
 `PROGRESS.md` tracks milestones and the final summary; `DECISIONS.md` records every design decision and deviation.

@@ -129,7 +129,7 @@ TEST_CASE ("Multiband saturation adds harmonics; zero drive adds none", "[thickn
         CHECK (toDb ((h2 + h3) / f) > -30.0);
         if (type == 1)
             CHECK (toDb (h2 / f) > -40.0);   // tube: even harmonics
-        CHECK (meanAbsDC (out) < 1.0e-3);
+        CHECK (meanAbsDC (out, sec (0.5, fs)) < 1.0e-5);   // once the DC blocker has taken the onset
     }
     auto m = thickOnly();
     m["t_sat_lo"] = 100.0f;   // amount without drive

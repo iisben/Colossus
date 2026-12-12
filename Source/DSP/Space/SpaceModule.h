@@ -35,6 +35,7 @@ public:
 
 private:
     void resetReverb();
+    bool takeStructure();
     void designFilters (float loMult, float hiMult, float loX, float hiX, float lowCut, float hiCut, float airHz, float directHz);
     float swellStep (const AnalysisFrame& a) noexcept;
 
@@ -57,6 +58,7 @@ private:
     float algoFade = 0.0f, algoStep = 0.001f;
     bool fdnActive = true, plateActive = false;
     float freezeAmt = 0.0f, freezeStep = 0.01f;
+    bool settle = true;   // first control tick after reset(): no fades
 
     StereoDelay delay;
     DelayControl dlyCtl;

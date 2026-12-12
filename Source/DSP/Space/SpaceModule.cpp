@@ -10,9 +10,6 @@ namespace
 constexpr float kMaxScale = 1.85f;
 constexpr float kMaxPredelayMs = 1000.0f;
 constexpr float kMaxDelaySeconds = 4.0f;
-// Plate wet level relative to the FDN for the same stationary input
-// (measured with pink noise, see SpaceTests "[.info]").
-constexpr float kPlateCal = 1.0f;
 
 float sizeToScale (float sizePct) noexcept
 {
@@ -44,8 +41,19 @@ void SpaceModule::prepare (double sampleRate)
     gateRel = onePoleCoeff (0.03f, fs);
     gateMixStep = 1.0f / (0.02f * (float) fs);
     swellA = onePoleCoeff (0.012f, fs);
-    dLoMult = dHiMult = dLoX = dHiX = dLowCut = dHiCut = dAir = dDirect = -1.0f;
     reset();
+}
+
+// Switches to a waiting line count / matrix; the reverb must be silent, and
+// fdn.reset() has to follow.
+bool SpaceModule::takeStructure()
+{
+    if (pendLines == fdnLines && pendMatrix == fdnMatrix)
+        return false;
+    fdnLines = pendLines;
+    fdnMatrix = pendMatrix;
+    fdn.setStructure (fdnLines, fdnMatrix);
+    return true;
 }
 
 void SpaceModule::resetReverb()
@@ -54,6 +62,7 @@ void SpaceModule::resetReverb()
     preR.reset();
     preCur = preTarget;
     er.reset();
+    takeStructure();
     fdn.reset();
     plate.reset();
     algoFade = (float) algoTarget;
@@ -66,7 +75,6 @@ void SpaceModule::resetReverb()
         lowCut[c].reset();
         hiCut[c].reset();
         air[c].reset();
-        direct[c].reset();
     }
     structFade = 1.0f;
     gateKey.reset();
@@ -91,9 +99,13 @@ void SpaceModule::reset()
     resetReverb();
     delay.reset();
     duckEnv.reset();
+    direct[0].reset();
+    direct[1].reset();
     gateMix = gateMixTarget;
     for (auto* r : { &dryGain, &wetGain, &erGain, &lateGain, &plateGain, &wetWidth, &duckAmt, &dlyLevel, &dlySend, &convLevel })
         r->reset (r->target);
+    dLoMult = dHiMult = dLoX = dHiX = dLowCut = dHiCut = dAir = dDirect = -1.0f;
+    settle = true;
 }
 
 void SpaceModule::designFilters (float loMult, float hiMult, float loX, float hiX, float lowCutHz, float hiCutHz, float airHz, float directHz)
@@ -170,7 +182,8 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
 
     // Freeze: crossfaded over 100 ms (loop gain -> 1, input -> 0).
     const float fzTarget = pe.on (P::sFreeze) ? 1.0f : 0.0f;
-    freezeAmt += std::clamp (fzTarget - freezeAmt, -freezeStep, freezeStep);
+    freezeAmt = settle ? fzTarget : freezeAmt + std::clamp (fzTarget - freezeAmt, -freezeStep, freezeStep);
+    settle = false;
 
     // Air absorption grows with size, distance and the damping amount.
     const float loMult = pe.get (P::sLoMult);
@@ -221,10 +234,12 @@ void SpaceModule::updateControl (const ParamEngine& pe, bool reverbOn, bool dela
 
     // Level: normalise the late field so stationary input gives equal wet power
     // whatever the decay (FDN: sqrt(N (1 - g^2) / 2); plate: sqrt(1 - g_trip)),
-    // then let long rooms bloom a little.
+    // then let long rooms bloom a little.  At equal settings the plate is within
+    // 2 dB of the FDN from about 3 s up and some 3 dB quieter at 1 s and below
+    // (pink noise; SpaceTests checks the level at 2.8 s).
     const float g = fdn.getMeanLoopGain();
     const float norm = std::sqrt ((float) fdnLines * std::max (1.0e-4f, 1.0f - g * g) * 0.5f);
-    const float pnorm = kPlateCal * std::sqrt (std::max (1.0e-4f, 1.0f - plate.getLoopGain()));
+    const float pnorm = std::sqrt (std::max (1.0e-4f, 1.0f - plate.getLoopGain()));
     const float bloom = std::pow (std::max (0.2f, fdnCtl.rt60) / 2.0f, 0.12f) * (1.0f + 0.6f * dist);
 
     const float m = pe.get (P::sMix) * 0.01f;
@@ -293,12 +308,14 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
 {
     if (enable.idle())
     {
-        wasIdle = revIdle = dlyIdle = true;
+        wasIdle = revIdle = dlyIdle = convIdle = true;
         return;
     }
     if (wasIdle)
     {
         duckEnv.reset();
+        direct[0].reset();
+        direct[1].reset();
         wasIdle = false;
     }
 
@@ -359,13 +376,8 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
         }
 
         // Line-count / matrix change: fade out, switch, reset, fade in.
-        if ((pendLines != fdnLines || pendMatrix != fdnMatrix) && structFade <= 0.0f)
-        {
-            fdnLines = pendLines;
-            fdnMatrix = pendMatrix;
-            fdn.setStructure (fdnLines, fdnMatrix);
+        if (structFade <= 0.0f && takeStructure())
             fdn.reset();
-        }
         // Algorithm change: start the incoming engine from silence, crossfade.
         if (algoTarget == 0 && ! fdnActive)
         {
@@ -474,6 +486,13 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
         {
             dl = direct[0].lp (dl);
             dr = direct[1].lp (dr);
+        }
+        else
+        {
+            // Follows the signal while it is not in use, so that it comes in
+            // without a step and holds no old sound.
+            direct[0].reset (dl);
+            direct[1].reset (dr);
         }
         const float dg = dryGain.next(), wg = wetGain.next();
         const float outL = dg * dl + wg * wl;

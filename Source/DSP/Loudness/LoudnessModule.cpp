@@ -18,7 +18,6 @@ void LoudnessModule::prepare (double sampleRate)
     nyAtt = onePoleCoeff (0.001f, fs);
     nyRel = onePoleCoeff (0.1f, fs);
     tsA = onePoleCoeff (0.001f, fs);
-    dX1 = dX2 = dTime = dSmile = -1.0f;
     reset();
 }
 
@@ -45,6 +44,7 @@ void LoudnessModule::reset()
         r->reset (r->target);
     for (auto& r : outG)
         r.reset (r.target);
+    dX1 = dX2 = dTime = dSmile = -1.0f;
 }
 
 void LoudnessModule::updateControl (const ParamEngine& pe, bool engaged)

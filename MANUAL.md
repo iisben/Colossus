@@ -210,13 +210,17 @@ Detects hits on the input (*Sensitivity*) and reacts on each one:
   sets how fully it corrects.
 - *Soft Clip* + limiter: oversampled soft clipper and a look-ahead limiter to the **Ceiling** (default −0.3 dBFS).
   Output never exceeds the ceiling.
-- *Input / Output*: input trim, output gain, oversampling (2× or 4× for the nonlinear stages; 4× costs more CPU,
-  latency does not change).
+- *Input / Output*: input trim, output gain and **Oversampling** for the soft clip and limiter: 2× or 4× (4× costs more
+  CPU; the latency does not change). THICKNESS does not follow this setting. Its saturation, exciter and distortion
+  always run at the highest factor for the sample rate: 4× at 44.1 and 48 kHz, 2× at 88.2 and 96 kHz, none above that.
+  An offline bounce uses the highest factor for both.
 
 ### MOD: modulation
 
 Two LFOs (sine, triangle, saw up/down, square, S&H and smooth random *Drift*; free in Hz or synced to the host tempo
-from 16 bars to 1/16 triplets) and an envelope follower (attack, release, sensitivity). The 8-slot matrix routes any
+from 16 bars to 1/16, with 1/4 and 1/8 triplets) and an envelope follower (attack, release, sensitivity). While the host
+plays, a synced LFO follows the song position: a loop or a bounce repeats the same movement every time, including the
+random values of S&H and Drift. The 8-slot matrix routes any
 source to 23 destinations (reverb size/decay/mix, pre-delay, shimmer, width, Haas, decorrelation, filter, pan, grain
 density/size, blur, resonator, delay feedback/level, drive, ensemble, psycho bass, OTT depth, tilt) with a bipolar
 amount. Modulation is applied on top of macros and is smoothed, so it never clicks.
@@ -268,14 +272,17 @@ Finding your way:
 
 - **Latency** is fixed and reported to the host: 192 samples (4.0 ms) at 48 kHz, 186 at 44.1 kHz, 242 at 96 kHz, 288 at
   192 kHz (oversampling + limiter look-ahead). Reverb, delay and textures are wet effects and add no latency.
+- **Stop and Play**: some hosts tell plug-ins to clear themselves when playback starts, stops or jumps. Tails, echoes and
+  frozen sound end there, and playback begins clean. Auto Gain keeps its level, except in an offline bounce.
 - **Tail**: the host is told the current tail length (2 × decay + 1 s, up to 120 s), so offline bounces include the
   full reverb.
 - **CPU** (Apple M4 Pro, 48 kHz / 128): default preset ≈ 1.6 % of one core, factory presets 0.8–5.2 %, every module
   at maximum with 4× oversampling ≈ 8.3 %.
 - **Block size**: audio is processed in 32-sample control ticks internally, so the output is identical whatever buffer
   size the host uses.
-- **Realtime safety**: no memory allocation, locks or file access on the audio thread. Impulse responses are loaded
-  and prepared on a background thread and swapped in with a crossfade.
+- **Realtime safety**: no memory allocation, locks or file access on the audio thread. Impulse responses are prepared
+  outside it: in the background when you choose one, at once when a session loads, so playback starts with the right
+  one. A new impulse is swapped in with a crossfade.
 
 ## Parameter reference
 
@@ -418,7 +425,7 @@ Every parameter, as the host sees it (ID · name · range · default). Choice pa
 | `s_lo_x` | Low Cross | 80 – 1000 Hz | 250 Hz |
 | `s_hi_x` | High Cross | 1000 – 12000 Hz | 4000 Hz |
 | `s_damp` | Air Absorption | 0 – 100 % | 35 % |
-| `s_mod_depth` | Mod Depth | 0 – 100 % | 35 % |
+| `s_mod_depth` | Reverb Mod | 0 – 100 % | 35 % |
 | `s_mod_rate` | Mod Rate | 0.05 – 5 Hz | 0.5 Hz |
 | `s_locut` | Wet Low Cut | 20 – 1000 Hz | 60 Hz |
 | `s_hicut` | Wet High Cut | 1000 – 20000 Hz | 14000 Hz |
@@ -467,7 +474,7 @@ Every parameter, as the host sees it (ID · name · range · default). Choice pa
 | `tm_freeze` | Spectral Freeze | off / on | off |
 | `tm_grain_amt` | Granular | 0 – 100 % | 0 % |
 | `tm_grain_size` | Grain Size | 10 – 500 ms | 120 ms |
-| `tm_grain_dens` | Density | 1 – 100 /s | 18 /s |
+| `tm_grain_dens` | Grain Density | 1 – 100 /s | 18 /s |
 | `tm_grain_spray` | Spray | 0 – 100 % | 40 % |
 | `tm_grain_pitch` | Grain Pitch | -24 – 24 st | 0 st |
 | `tm_grain_prand` | Pitch Random | 0 – 12 st | 0 st |

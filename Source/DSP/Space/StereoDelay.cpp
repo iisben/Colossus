@@ -21,11 +21,8 @@ void StereoDelay::prepare (double sampleRate, float maxSeconds)
     timeA = onePoleCoeff (0.08f, fs);
     lfoInc = 0.45f / (float) fs;
     modeStep = 1.0f / (0.015f * (float) fs);
-    drift[0].prepare (0x51ed27u);
-    drift[1].prepare (0x2c9277u);
     for (auto& d : drift)
         d.setRate (0.2f, fs);
-    dLow = dHigh = -1.0f;
     reset();
 }
 
@@ -41,8 +38,11 @@ void StereoDelay::reset()
     mode = pendingMode;
     modeFade = 1.0f;
     lfoPhase = 0.0f;
+    drift[0].prepare (0x51ed27u);
+    drift[1].prepare (0x2c9277u);
     fb.reset (fb.target);
     modDepth.reset (modDepth.target);
+    dLow = dHigh = -1.0f;
 }
 
 void StereoDelay::setControl (const DelayControl& c)
@@ -122,6 +122,9 @@ void StereoDelay::process (const float* inL, const float* inR, float* outL, floa
                 last = e;
             }
             line[0].push (loop (0, 0.5f * (inL[i] + inR[i]) + f * last));
+            // The other line is not heard here.  It keeps running on silence,
+            // or its old echoes would return when the mode changes back.
+            line[1].push (loop (1, 0.0f));
         }
         outL[i] = oL * modeFade;
         outR[i] = oR * modeFade;

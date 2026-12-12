@@ -25,18 +25,18 @@ void GranularCloud::prepare (double sampleRate)
         const float x = std::min (1.0f, (float) i / (float) kWin);
         win[i] = 0.5f - 0.5f * std::cos (kTwoPi * x);
     }
-    rng.seed (0x51ab1e5u);
     reset();
 }
 
+// Runs on the audio thread when TIME is switched on.  The rings are not
+// cleared (8 MB at 192 kHz): readAt() returns only what was recorded since.
 void GranularCloud::reset() noexcept
 {
-    for (auto& b : buf)
-        std::fill (b.begin(), b.end(), 0.0f);
     for (auto& g : grains)
         g.on = false;
     w = 0;
     untilNext = 0.0;
+    rng.seed (0x51ab1e5u);
 }
 
 bool GranularCloud::busy() const noexcept
@@ -57,8 +57,9 @@ float GranularCloud::readAt (int ch, double pos) const noexcept
     const auto& b = buf[ch];
     const auto i = (int64_t) std::floor (pos);
     const float f = (float) (pos - (double) i);
-    const float xm1 = b[(size_t) ((i - 1) & mask)], x0 = b[(size_t) (i & mask)];
-    const float x1 = b[(size_t) ((i + 1) & mask)], x2 = b[(size_t) ((i + 2) & mask)];
+    // Samples 0..w exist; anything before the last reset is silence.
+    const auto at = [&] (int64_t k) { return k >= 0 && k <= w ? b[(size_t) (k & mask)] : 0.0f; };
+    const float xm1 = at (i - 1), x0 = at (i), x1 = at (i + 1), x2 = at (i + 2);
     const float c1 = 0.5f * (x1 - xm1);
     const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
     const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);

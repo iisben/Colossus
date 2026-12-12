@@ -83,7 +83,9 @@ void DattorroPlate::setControl (const PlateControl& c)
     const float t = std::min (0.9999f, (dHi * dHi) / (dMid * dMid));
     const float w = kTwoPi * std::min (c.hiX, 0.45f * (float) fs) / (float) fs;
     const float B = (1.0f - t * t * std::cos (w)) / (1.0f - t * t);
-    const float a = std::max (0.0f, B - std::sqrt (std::max (0.0f, B * B - 1.0f)));
+    // Never closed below 1 Hz: at very short decays the pole would reach 1, and
+    // the filter would hold its last value until the settings change back.
+    const float a = std::clamp (B - std::sqrt (std::max (0.0f, B * B - 1.0f)), 0.0f, std::exp (-kTwoPi / (float) fs));
 
     scale.set (sc, kTick);
     decay.set (lerp (dMid, 0.99999f, fz), kTick);

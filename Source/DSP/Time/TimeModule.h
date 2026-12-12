@@ -35,6 +35,8 @@ private:
     int rateShift = 0;
     dsp::Enabler enable;
     bool wasIdle = true;
+    bool settle = true;   // nothing processed since reset(): no fades
+    dsp::Ramp feed;       // level of what the engines hear (see kFeedFadeMs)
 
     SpectralEngine spec[3];
     bool specActive[3] { false, true, false };

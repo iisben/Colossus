@@ -30,6 +30,7 @@ void ColossusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
         loadedIr = -1;
     }
     loadImpulse (IrLoad::install);
+    engine.reset();   // again, with the impulse: it is part of the reported tail
 }
 
 bool ColossusAudioProcessor::impulseChanged()
@@ -70,17 +71,20 @@ void ColossusAudioProcessor::loadImpulse (IrLoad how)
     };
     // Hand over only if no newer request was made meanwhile (a slow build of
     // an old choice must never replace the IR the user picked last).
-    auto deliver = [this, generation] (std::unique_ptr<colossus::ConvolutionReverb::Kernel> k) {
+    auto deliver = [this, generation, how] (std::unique_ptr<colossus::ConvolutionReverb::Kernel> k) {
         const juce::ScopedLock sl (irLock);
-        if (generation == irGeneration)
-            engine.getConvolution().submit (std::move (k));
+        if (generation != irGeneration)
+            return;
+        auto& conv = engine.getConvolution();
+        if (how == IrLoad::install)
+            conv.installNow (std::move (k));
+        else
+            conv.submit (std::move (k));
     };
-    switch (how)
-    {
-        case IrLoad::install:    engine.getConvolution().installNow (build()); break;
-        case IrLoad::now:        deliver (build()); break;
-        case IrLoad::background: irLoader.addJob ([build, deliver] { deliver (build()); }); break;
-    }
+    if (how == IrLoad::background)
+        irLoader.addJob ([build, deliver] { deliver (build()); });
+    else
+        deliver (build());
 }
 
 void ColossusAudioProcessor::timerCallback()

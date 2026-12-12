@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include "../Common/DSPCommon.h"
 #include "Params/ParamEngine.h"
 
@@ -9,8 +8,9 @@ namespace colossus
 // Control-rate LFO: Sine | Triangle | Saw Up | Saw Down | Square | S&H | Drift.
 // Bipolar output, with a 4 ms slew so square / S&H steps never click.
 // Free-running, or (tempo sync while the host plays) locked to the song
-// position: `cycles` = host position in LFO cycles, so the wave lands on the
-// grid and every render of the same passage is identical.
+// position: `cycles` = host position in LFO cycles.  Locked, the wave depends
+// only on that position, the random values of S&H and Drift included, so every
+// loop pass and every bounce of a passage moves the same way.
 class Lfo
 {
 public:
@@ -45,9 +45,6 @@ public:
     void pushEnvelope (const float* L, const float* R, int n) noexcept;
     // ppq: host song position (quarter notes) at this tick, valid while playing.
     void apply (ParamEngine& pe, bool engaged, double bpm, bool hostPlaying = false, double ppq = 0.0) noexcept;
-
-    // For the UI.
-    std::atomic<float> lfo1 { 0.0f }, lfo2 { 0.0f }, env { 0.0f };
 
 private:
     double fs = 48000.0;

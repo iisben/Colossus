@@ -47,7 +47,8 @@ public:
     void addModOffset (P p, float n) noexcept { modOff[(size_t) idx (p)] += n; }
     void clearModOffsets() noexcept { modOff.fill (0.0f); }
 
-    // Hard floors / ceilings in the normalised domain (used by Braam mode).
+    // Floors / ceilings in the normalised domain (used by Braam mode).  They
+    // also bound the modulation, and come and go with the value's own glide.
     void setFloor (P p, float n) noexcept { floorN[(size_t) idx (p)] = n; }
     void setCeiling (P p, float n) noexcept { ceilN[(size_t) idx (p)] = n; }
     void clearLimits() noexcept { floorN.fill (0.0f); ceilN.fill (1.0f); }
@@ -60,7 +61,7 @@ public:
 
 private:
     std::array<std::atomic<float>*, kNumParams> raw {};
-    std::array<float, kNumParams> eff {}, effN {}, curN {}, lastRaw {}, lastRawN {}, macroOff {}, modOff {}, floorN {}, ceilN {}, alpha {}, smoothSeconds {};
+    std::array<float, kNumParams> eff {}, effN {}, curN {}, lastRaw {}, lastRawN {}, macroOff {}, modOff {}, floorN {}, ceilN {}, floorCur {}, ceilCur {}, alpha {}, smoothSeconds {};
     std::array<std::atomic<float>, kNumParams> uiN {};
     double fs = 48000.0;
     int interval = 32;

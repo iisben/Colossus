@@ -1,8 +1,5 @@
 #include "IRLibrary.h"
-
-#if COLOSSUS_HAS_IRS
- #include "ColossusIRData.h"
-#endif
+#include "ColossusIRData.h"
 
 namespace colossus
 {
@@ -30,7 +27,6 @@ const char* IRLibrary::factoryName (int index) noexcept
 
 bool IRLibrary::loadFactory (int index, juce::AudioBuffer<float>& out, double& sampleRate)
 {
-#if COLOSSUS_HAS_IRS
     if (index < 0 || index >= kNumFactory)
         return false;
     const juce::String resource = juce::String ("IR_") + kNames[index] + "_wav";
@@ -40,10 +36,6 @@ bool IRLibrary::loadFactory (int index, juce::AudioBuffer<float>& out, double& s
         return false;
     juce::WavAudioFormat wav;
     return readAll (wav.createReaderFor (new juce::MemoryInputStream (data, (size_t) size, false), true), out, sampleRate);
-#else
-    juce::ignoreUnused (index, out, sampleRate);
-    return false;
-#endif
 }
 
 bool IRLibrary::loadFile (const juce::File& file, juce::AudioBuffer<float>& out, double& sampleRate)

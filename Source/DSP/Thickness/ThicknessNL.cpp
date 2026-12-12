@@ -54,6 +54,7 @@ void ThicknessNL::reset()
         w[b].reset (w[b].target);
     }
     snapTypes = true;
+    dX1 = dX2 = dAirF = dTone = -1.0f;
     air.reset (air.target);
     dist.reset (dist.target);
     drive.reset (drive.target);

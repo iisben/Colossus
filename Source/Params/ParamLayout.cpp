@@ -43,9 +43,10 @@ float noteDivisionBeats (int i) noexcept
     return beats[juce::jlimit (0, 12, i)];
 }
 
-float lfoDivisionBeats (int i) noexcept
+// Double: a synced LFO's phase is the song position divided by this length.
+double lfoDivisionBeats (int i) noexcept
 {
-    static constexpr float beats[] = { 64.0f, 32.0f, 16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 0.5f, 0.25f, 2.0f / 3, 1.0f / 3 };
+    static constexpr double beats[] = { 64.0, 32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 2.0 / 3.0, 1.0 / 3.0 };
     return beats[juce::jlimit (0, 10, i)];
 }
 

@@ -3,6 +3,7 @@
 # 48 kHz / 128 samples.  Full table in logs/bench.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+mkdir -p logs
 scripts/build.sh ColossusTests > logs/bench-build.txt 2>&1 || { cat logs/bench-build.txt; exit 1; }
 BIN="build/ColossusTests_artefacts/Release/ColossusTests"
 "$BIN" "[.bench]" --success > logs/bench.txt 2>&1 || true

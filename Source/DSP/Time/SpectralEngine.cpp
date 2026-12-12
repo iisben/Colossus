@@ -51,7 +51,6 @@ void SpectralEngine::prepare (double sampleRate, int maxOrd, float stagger)
     frozen.assign ((size_t) (maxN / 2 + 1), 0.0f);
     bandW.assign ((size_t) (maxN / 2 + 1), 1.0f);
     (void) phaseTable();
-    rng.seed (0x7f4a7c15u);
     setOrder (std::min (13, maxOrder));
     reset();
 }
@@ -83,6 +82,7 @@ void SpectralEngine::reset() noexcept
     step = 0;
     freezeAmt = 0.0f;
     captured = false;
+    rng.seed (0x7f4a7c15u);
 }
 
 void SpectralEngine::setBand (float lo, float hi) noexcept

@@ -337,15 +337,15 @@ inline double rms (const Stereo& b, int start = 0, int len = -1)
     return std::sqrt (acc / (len * b.getNumChannels()));
 }
 
-inline double meanAbsDC (const Stereo& b)
+inline double meanAbsDC (const Stereo& b, int start = 0)
 {
     double worst = 0.0;
     for (int ch = 0; ch < b.getNumChannels(); ++ch)
     {
         double acc = 0.0;
-        for (int i = 0; i < b.getNumSamples(); ++i)
+        for (int i = start; i < b.getNumSamples(); ++i)
             acc += b.getSample (ch, i);
-        worst = std::max (worst, std::abs (acc / b.getNumSamples()));
+        worst = std::max (worst, std::abs (acc / (b.getNumSamples() - start)));
     }
     return worst;
 }

@@ -6,12 +6,16 @@ cd "$(dirname "$0")/.."
 mkdir -p logs
 BUILD_DIR="${BUILD_DIR:-build}"
 if [ ! -f "$BUILD_DIR/build.ninja" ]; then
+    LAUNCHER=()   # ccache only speeds up rebuilds: used when it is installed
+    if command -v ccache > /dev/null; then
+        LAUNCHER=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+    fi
+    # (The expansion below is for macOS' bash 3.2, where an empty array is "unbound".)
     cmake -S . -B "$BUILD_DIR" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=/usr/bin/clang \
         -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
-        -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+        ${LAUNCHER[@]+"${LAUNCHER[@]}"} \
         > logs/configure.log 2>&1 || { tail -40 logs/configure.log; exit 1; }
 fi
 TARGETS=("$@")

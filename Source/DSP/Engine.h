@@ -38,7 +38,12 @@ public:
     Engine (ParamEngine& paramEngine, Meters& meterData) : params (paramEngine), meters (meterData) {}
 
     void prepare (double sampleRate, int maxBlockSize, bool nonRealtime);
-    void reset();
+    // Audio stopped or on the audio thread: clears everything, starts settled.
+    // Auto Gain may keep the level it has learned.
+    void reset (bool keepAutoGain = false);
+    // Any thread: the next block starts anew.  For a host that stops or jumps
+    // without preparing again.
+    void restart() noexcept { starting.store (true); }
     void setNonRealtime (bool b) noexcept { offline.store (b, std::memory_order_relaxed); }
 
     // Total plug-in latency (oversampling + look-ahead only).  Fixed per sample rate.
@@ -53,11 +58,12 @@ public:
     void process (float* L, float* R, int numSamples, bool hostBypass, const PlayInfo& info) noexcept;
 
 private:
+    friend struct EngineTestAccess;   // AuditTests.cpp: plants NaNs in the modules, reads the recovery state
     void controlTick() noexcept;
     void processChunk (float* L, float* R, int n) noexcept;
     void updateMeters (const float* L, const float* R, int n, bool input) noexcept;
     void applyBraam (bool on) noexcept;
-    void resetDsp() noexcept;
+    void resetDsp (bool keepAutoGain = false) noexcept;
     void recoverFromNonFinite (float* L, float* R, int n) noexcept;
 
     ParamEngine& params;
@@ -69,6 +75,7 @@ private:
     PlayInfo play;
     double tickPpq = 0.0;   // song position at the current control tick
     int tickPos = 0;
+    std::atomic<bool> starting { true };   // the next block is the first one
     int latency = 0, preMixLatency = 0;
     std::atomic<double> tailSeconds { 5.0 };
 

@@ -17,6 +17,7 @@ void OutputKernel::prepare (double rate, int, int factor)
     dl.prepare (la + 1);
     dr.prepare (la + 1);
     relA = 1.0f - onePoleCoeff (0.08f, rate);
+    clip.prepare (rate, 30.0f);
     reset();
 }
 
@@ -29,6 +30,7 @@ void OutputKernel::reset()
     rel = 1.0f;
     dl.reset();
     dr.reset();
+    clip.snap();
     minGain = 1.0f;
 }
 
@@ -50,10 +52,12 @@ void OutputKernel::process (float* L, float* R, int n) noexcept
     for (int i = 0; i < n; ++i)
     {
         float xl = L[i], xr = R[i];
-        if (clip)
+        const float c = clip.next();
+        if (c > 0.0f)
         {
-            xl = softClip (xl);
-            xr = softClip (xr);
+            const float yl = softClip (xl), yr = softClip (xr);
+            xl = c < 1.0f ? xl + c * (yl - xl) : yl;
+            xr = c < 1.0f ? xr + c * (yr - xr) : yr;
         }
         const float peak = std::max (std::abs (xl), std::abs (xr));
         const float req = peak > thr ? thr / peak : 1.0f;
@@ -78,7 +82,8 @@ void OutputKernel::process (float* L, float* R, int n) noexcept
 void SafetyModule::prepare (double sampleRate, int maxBlock)
 {
     fs = sampleRate;
-    enable.prepare (fs, 30.0f);
+    for (auto* e : { &enable, &bassMono, &monoSafe })
+        e->prepare (fs, 30.0f);
     dcL.prepare (fs);
     dcR.prepare (fs);
     outMeter.prepare (fs);
@@ -93,19 +98,16 @@ void SafetyModule::prepare (double sampleRate, int maxBlock)
     reset();
 }
 
-void SafetyModule::reset()
+void SafetyModule::reset (bool keepAutoGain)
 {
     enable.snap();
-    dcL.reset();
-    dcR.reset();
-    sideHP.reset();
-    for (auto* b : { &tiltLoL, &tiltLoR, &tiltHiL, &tiltHiR, &lcLoL, &lcLoR, &lcHiL, &lcHiR })
-        b->reset();
-    outMeter.reset();
-    agDb = 0.0f;
-    agRamp.reset (1.0f);
-    eM = eS = 0.0f;
-    msGain = 1.0f;
+    clearUnusedFilters (true);
+    if (! keepAutoGain)
+        outMeter.reset();
+    if (! keepAutoGain || ! autoGain)
+        agDb = 0.0f;
+    agRamp.reset (dbToGain (agDb));
+    settle = true;
     designedBassFreq = -1.0f;
     designedTilt = designedLcLo = designedLcHi = 1000.0f;
     designTone();
@@ -130,7 +132,8 @@ void SafetyModule::designTone()
     }
     // Loudness compensation (equal-loudness idea): when auto-gain turns the
     // processed signal down, lift lows (and a little air) so it does not seem thinner.
-    const float att = autoGain ? std::max (0.0f, -agDb) : 0.0f;
+    // (Switched off, auto-gain glides back to 0 dB, and this goes with it.)
+    const float att = std::max (0.0f, -agDb);
     const float lo = std::min (6.0f, 0.3f * att * lcAmt);
     const float hi = std::min (3.0f, 0.12f * att * lcAmt);
     if (std::abs (lo - designedLcLo) > 0.05f)
@@ -150,9 +153,14 @@ void SafetyModule::designTone()
 void SafetyModule::updateControl (const ParamEngine& pe, int osTargetLog2, const LoudnessMeter& input)
 {
     enable.setTarget (pe.on (P::sfOn));
-    bassMono = pe.on (P::sfBassMono);
+    bassMono.setTarget (pe.on (P::sfBassMono));
+    monoSafe.setTarget (pe.on (P::sfMonoSafe));
+    if (settle || enable.idle())   // not heard yet
+    {
+        bassMono.snap();
+        monoSafe.snap();
+    }
     bassFreq = pe.get (P::sfBassFreq);
-    monoSafe = pe.on (P::sfMonoSafe);
     tilt = pe.get (P::sfTilt);
     autoGain = pe.on (P::sfAutoGain);
     lcAmt = pe.get (P::sfLComp) * 0.01f;
@@ -178,13 +186,38 @@ void SafetyModule::updateControl (const ParamEngine& pe, int osTargetLog2, const
 
     ceiling = dbToGain (pe.get (P::sfCeiling));
     const bool clipOn = pe.on (P::sfClip);
-    const float c = ceiling;
-    outStage.forEachKernel ([c, clipOn] (OutputKernel& k) { k.setParams (c, clipOn); });
+    outStage.forEachKernel ([this, clipOn] (OutputKernel& k) { k.setParams (ceiling, clipOn, settle); });
     outStage.setTargetFactorLog2 (osTargetLog2);
+    settle = false;
+}
+
+// A filter that is out of the wet path stands still.  It is kept clear, or the
+// sound it held would come out when its control, or SAFETY, is switched back on.
+void SafetyModule::clearUnusedFilters (bool all) noexcept
+{
+    if (all)
+    {
+        dcL.reset();
+        dcR.reset();
+        eM = eS = 0.0f;
+        msGain = 1.0f;
+    }
+    if (all || bassMono.idle())
+        sideHP.reset();
+    if (all || std::abs (tilt) <= 0.01f)
+        for (auto* b : { &tiltLoL, &tiltLoR, &tiltHiL, &tiltHiR })
+            b->reset();
+    if (all || designedLcLo <= 0.05f)
+        for (auto* b : { &lcLoL, &lcLoR })
+            b->reset();
+    if (all || designedLcHi <= 0.05f)
+        for (auto* b : { &lcHiL, &lcHiR })
+            b->reset();
 }
 
 void SafetyModule::processWet (float* L, float* R, int n) noexcept
 {
+    clearUnusedFilters (enable.idle());
     if (enable.idle())
     {
         for (int i = 0; i < n; ++i)
@@ -199,16 +232,18 @@ void SafetyModule::processWet (float* L, float* R, int n) noexcept
 
         float m, s;
         toMS (l, r, m, s);
-        if (bassMono)
-            s = sideHP.hp (s);
-        if (monoSafe)
+        const float bm = bassMono.next(), ms = monoSafe.next();
+        if (bm > 0.0f)
         {
-            eM = m * m + msA * (eM - m * m);
-            eS = s * s + msA * (eS - s * s);
-            const float target = eS > eM && eS > 1.0e-12f ? std::sqrt (eM / eS) : 1.0f;
-            msGain = target + (target < msGain ? msDown : msUp) * (msGain - target);
-            s *= msGain;
+            const float hp = sideHP.hp (s);
+            s = bm < 1.0f ? s + bm * (hp - s) : hp;
         }
+        // Mono Safe's gain is followed all the time, so it is right when the switch comes on.
+        eM = m * m + msA * (eM - m * m);
+        eS = s * s + msA * (eS - s * s);
+        const float target = eS > eM && eS > 1.0e-12f ? std::sqrt (eM / eS) : 1.0f;
+        msGain = target + (target < msGain ? msDown : msUp) * (msGain - target);
+        s *= ms < 1.0f ? 1.0f + ms * (msGain - 1.0f) : msGain;
         fromMS (m, s, l, r);
 
         if (std::abs (tilt) > 0.01f)

@@ -35,32 +35,28 @@ FetchContent_MakeAvailable(Catch2)
 
 # ---------------------------------------------------------------------------
 # Build-time impulse-response generator (pure C++, no JUCE): writes the factory
-# IR WAVs that are then embedded with juce_add_binary_data.
+# IR WAVs that are then embedded with juce_add_binary_data.  Not optional: the
+# factory impulses are part of the plug-in, so CMake stops if it is missing.
 # ---------------------------------------------------------------------------
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Tools/IRGen/IRGen.cpp)
-    add_executable(ColossusIRGen Tools/IRGen/IRGen.cpp)
-    set_target_properties(ColossusIRGen PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
-    target_compile_options(ColossusIRGen PRIVATE -Wall -Wextra -O2)
-    set(COLOSSUS_IR_NAMES Cathedral Silo Tunnel Canyon Void)
-    set(COLOSSUS_IR_DIR ${CMAKE_CURRENT_BINARY_DIR}/GeneratedIRs)
-    set(COLOSSUS_IR_FILES)
-    foreach(ir ${COLOSSUS_IR_NAMES})
-        list(APPEND COLOSSUS_IR_FILES ${COLOSSUS_IR_DIR}/IR_${ir}.wav)
-    endforeach()
-    add_custom_command(
-        OUTPUT ${COLOSSUS_IR_FILES}
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${COLOSSUS_IR_DIR}
-        COMMAND ColossusIRGen ${COLOSSUS_IR_DIR}
-        DEPENDS ColossusIRGen
-        COMMENT "Generating factory impulse responses"
-        VERBATIM)
-    add_custom_target(ColossusGenerateIRs DEPENDS ${COLOSSUS_IR_FILES})
-    juce_add_binary_data(ColossusIRData HEADER_NAME ColossusIRData.h NAMESPACE ColossusIRs SOURCES ${COLOSSUS_IR_FILES})
-    add_dependencies(ColossusIRData ColossusGenerateIRs)
-    set(COLOSSUS_HAS_IRS 1)
-else()
-    set(COLOSSUS_HAS_IRS 0)
-endif()
+add_executable(ColossusIRGen tools/IRGen/IRGen.cpp)
+set_target_properties(ColossusIRGen PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+target_compile_options(ColossusIRGen PRIVATE -Wall -Wextra -O2)
+set(COLOSSUS_IR_NAMES Cathedral Silo Tunnel Canyon Void)
+set(COLOSSUS_IR_DIR ${CMAKE_CURRENT_BINARY_DIR}/GeneratedIRs)
+set(COLOSSUS_IR_FILES)
+foreach(ir ${COLOSSUS_IR_NAMES})
+    list(APPEND COLOSSUS_IR_FILES ${COLOSSUS_IR_DIR}/IR_${ir}.wav)
+endforeach()
+add_custom_command(
+    OUTPUT ${COLOSSUS_IR_FILES}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${COLOSSUS_IR_DIR}
+    COMMAND ColossusIRGen ${COLOSSUS_IR_DIR}
+    DEPENDS ColossusIRGen
+    COMMENT "Generating factory impulse responses"
+    VERBATIM)
+add_custom_target(ColossusGenerateIRs DEPENDS ${COLOSSUS_IR_FILES})
+juce_add_binary_data(ColossusIRData HEADER_NAME ColossusIRData.h NAMESPACE ColossusIRs SOURCES ${COLOSSUS_IR_FILES})
+add_dependencies(ColossusIRData ColossusGenerateIRs)
 
 # ---------------------------------------------------------------------------
 # Shared code: every DSP/UI/preset source, linked into the plug-in and the
@@ -80,12 +76,8 @@ target_compile_definitions(ColossusCore INTERFACE
     JUCE_USE_FLAC=0
     JUCE_USE_OGGVORBIS=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    COLOSSUS_HAS_IRS=${COLOSSUS_HAS_IRS}
     COLOSSUS_VERSION_STRING="${PROJECT_VERSION}")
-target_link_libraries(ColossusCore INTERFACE juce::juce_audio_utils juce::juce_dsp)
-if(COLOSSUS_HAS_IRS)
-    target_link_libraries(ColossusCore INTERFACE ColossusIRData)
-endif()
+target_link_libraries(ColossusCore INTERFACE ColossusIRData juce::juce_audio_utils juce::juce_dsp)
 
 # Our own sources are held to -Wall -Wextra with zero warnings.
 set_source_files_properties(${COLOSSUS_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")

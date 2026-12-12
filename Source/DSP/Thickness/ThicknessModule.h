@@ -52,6 +52,7 @@ private:
     float ensPhase = 0.0f, ensInc = 0.0f, ensTri = 0.0f, ensTriA = 0.0f;
     dsp::Ramp ensAmt, ensDepth, ensCenter;
     bool ensRun = false;
+    dsp::Ramp ensFeed;
     // Mode constants glide (50 ms) so a mode change never jerks the read taps.
     float ensRateS = 0.0f, ensDepthMsS = 0.0f, ensCentreMsS = 0.0f, ensModeA = 0.0f;
 
@@ -62,7 +63,8 @@ private:
     // the voice count changes (they used to step: clicks).
     dsp::Ramp uniGain[kMaxVoices], uniAmt, uniNorm, uniPanL[kMaxVoices], uniPanR[kMaxVoices];
     bool uniRun = false;
-    bool settle = true;   // first control tick after reset(): land on targets, no fades
+    bool settle = true;   // nothing processed since reset(): land on targets, no fades
+    int feedFade = 0;     // kFeedFadeMs in samples
 
     // Octave layers: -24, -12, +12, +7 semitones.
     dsp::PitchShifter oct[4];

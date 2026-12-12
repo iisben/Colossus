@@ -48,8 +48,8 @@ public:
     ConvolutionReverb& operator= (const ConvolutionReverb&) = delete;
 
     void prepare (double fs);                        // audio stopped; drops all kernels
-    void reset() noexcept;                           // audio thread: clear history
-    void installNow (std::unique_ptr<Kernel> k);     // audio stopped (prepare time)
+    void reset() noexcept;                           // audio thread: clear history, take a waiting kernel at once
+    void installNow (std::unique_ptr<Kernel> k);     // audio stopped (prepare time): k replaces every other kernel
     void submit (std::unique_ptr<Kernel> k);         // any non-audio thread
     void collectGarbage();                           // message thread
     // Writes (not adds) the convolved signal; n <= 32.
@@ -66,6 +66,7 @@ private:
         int tailDone = 1;
     };
     void runBlock() noexcept;
+    Kernel* takePending() noexcept;
     void accumulate (Slot& s, int upTo) noexcept;
     void finishBlock (Slot& s) noexcept;
     void retire (Kernel* k) noexcept;
@@ -76,6 +77,7 @@ private:
     std::unique_ptr<juce::dsp::FFT> fft;
     std::vector<float> fdlRe[2], fdlIm[2];   // Pmax slots x bins (input spectra)
     int newest = 0;                          // FDL slot of the newest input block
+    int stored = 0;                          // blocks stored since reset(): only these slots are read
     std::vector<float> inBuf[2], prevIn[2], work;
     int fill = 0;
 

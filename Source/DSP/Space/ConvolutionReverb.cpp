@@ -131,12 +131,13 @@ void ConvolutionReverb::prepare (double rate)
     reset();
 }
 
+// Runs on the audio thread when the convolution is switched on.  The
+// frequency-domain delay line is not cleared (37 MB at 192 kHz): `stored`
+// keeps its old blocks from being read.
 void ConvolutionReverb::reset() noexcept
 {
     for (int c = 0; c < 2; ++c)
     {
-        std::fill (fdlRe[c].begin(), fdlRe[c].end(), 0.0f);
-        std::fill (fdlIm[c].begin(), fdlIm[c].end(), 0.0f);
         std::fill (inBuf[c].begin(), inBuf[c].end(), 0.0f);
         std::fill (prevIn[c].begin(), prevIn[c].end(), 0.0f);
         for (auto* s : { &cur, &old, &warm })
@@ -148,9 +149,20 @@ void ConvolutionReverb::reset() noexcept
     }
     cur.tailDone = old.tailDone = warm.tailDone = 1;
     newest = 0;
+    stored = 0;
     fill = 0;
-    // A running cross-fade simply completes.
+    // It starts from silence: a change of kernel under way is finished, and a
+    // waiting kernel comes in at once.
     xf = 1.0f;
+    auto use = [this] (Kernel* k) {
+        if (k == nullptr)
+            return;
+        retire (std::exchange (cur.k, k));
+        seconds = k->seconds;
+    };
+    retire (std::exchange (old.k, nullptr));
+    use (std::exchange (warm.k, nullptr));
+    use (takePending());
 }
 
 void ConvolutionReverb::installNow (std::unique_ptr<Kernel> k)
@@ -159,6 +171,7 @@ void ConvolutionReverb::installNow (std::unique_ptr<Kernel> k)
     delete old.k;
     delete warm.k;
     old.k = warm.k = nullptr;
+    delete pending.exchange (nullptr);
     cur.k = (k != nullptr && k->B == B && std::abs (k->fs - fs) < 0.5) ? k.release() : nullptr;
     seconds = cur.k != nullptr ? cur.k->seconds : 0.0f;
     reset();
@@ -203,15 +216,34 @@ void ConvolutionReverb::retire (Kernel* k) noexcept
     delete k;
 }
 
+// The kernel that was submitted last, if any.  Only with a free retire slot:
+// one change is in flight at a time, and the slot it will need (for itself or
+// for the kernel it replaces) stays free until then, so the audio thread never
+// has to free one.
+ConvolutionReverb::Kernel* ConvolutionReverb::takePending() noexcept
+{
+    if (old.k != nullptr || warm.k != nullptr || ! canRetire())
+        return nullptr;
+    Kernel* k = pending.exchange (nullptr);
+    if (k != nullptr && (k->B != B || std::abs (k->fs - fs) >= 0.5))
+    {
+        retire (k);   // built for another sample rate
+        return nullptr;
+    }
+    return k;
+}
+
 void ConvolutionReverb::accumulate (Slot& s, int upTo) noexcept
 {
     if (s.k == nullptr)
         return;
     const int P = s.k->P;
     upTo = std::min (upTo, P);
-    for (int p = s.tailDone; p < upTo; ++p)
+    // Partition p of the next output pairs with the input block p - 1 back;
+    // before the last reset there was silence, which adds nothing.
+    const int end = std::min (upTo, stored + 1);
+    for (int p = s.tailDone; p < end; ++p)
     {
-        // Partition p of the next output pairs with the input block p - 1 back.
         const int slot = ((newest - (p - 1)) % Pmax + Pmax) % Pmax;
         for (int c = 0; c < 2; ++c)
         {
@@ -307,6 +339,7 @@ void ConvolutionReverb::runBlock() noexcept
 
     // 4. Newest input block -> spectrum into the frequency-domain delay line.
     newest = (newest + 1) % Pmax;
+    stored = std::min (stored + 1, Pmax);
     for (int c = 0; c < 2; ++c)
     {
         std::copy (prevIn[c].begin(), prevIn[c].end(), work.begin());
@@ -330,23 +363,15 @@ void ConvolutionReverb::runBlock() noexcept
 
     // 6. Pick up a new kernel: it warms during the next block (its tail sum
     //    for the next output block only needs the history stored so far).
-    //    Only with a free retire slot: one change is in flight at a time, and
-    //    the slot it will need (for itself or for the kernel it replaces)
-    //    stays free until then, so the audio thread never has to free one.
-    if (old.k == nullptr && warm.k == nullptr && xf >= 1.0f && canRetire())
-        if (Kernel* k = pending.exchange (nullptr))
+    if (xf >= 1.0f)
+        if (Kernel* k = takePending())
         {
-            if (k->B != B || std::abs (k->fs - fs) >= 0.5)
-                retire (k);   // built for another sample rate
-            else
+            warm.k = k;
+            warm.tailDone = 1;
+            for (int c = 0; c < 2; ++c)
             {
-                warm.k = k;
-                warm.tailDone = 1;
-                for (int c = 0; c < 2; ++c)
-                {
-                    std::fill (warm.accRe[c].begin(), warm.accRe[c].end(), 0.0f);
-                    std::fill (warm.accIm[c].begin(), warm.accIm[c].end(), 0.0f);
-                }
+                std::fill (warm.accRe[c].begin(), warm.accRe[c].end(), 0.0f);
+                std::fill (warm.accIm[c].begin(), warm.accIm[c].end(), 0.0f);
             }
         }
 }

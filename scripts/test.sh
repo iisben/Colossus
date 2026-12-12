@@ -5,6 +5,7 @@
 #   scripts/test.sh "[tag]"    -> a Catch2 test spec
 set -euo pipefail
 cd "$(dirname "$0")/.."
+mkdir -p logs
 scripts/build.sh ColossusTests > logs/test-build.txt 2>&1 || { cat logs/test-build.txt; exit 1; }
 BIN="build/ColossusTests_artefacts/Release/ColossusTests"
 [ -x "$BIN" ] || BIN="$(find build -type f -name ColossusTests -perm -u+x | head -1)"

@@ -43,6 +43,8 @@ void TimeModule::reset()
     if (curMode != wantMode || curWindow != wantWindow)
         applyConfig();
     resetEngines();
+    settle = true;
+    feed.reset (1.0f);
     specFade = reconfig ? 0.0f : 1.0f;
     for (auto* r : { &specGain, &grainGain, &resGain, &dryW, &wetW })
         r->reset (r->target);
@@ -131,6 +133,10 @@ void TimeModule::updateControl (const ParamEngine& pe, bool engaged)
 
 void TimeModule::process (float* L, float* R, int n) noexcept
 {
+    // Only in the middle of playback: its first sound reaches the engines in full.
+    const int fadeIn = settle ? 0 : (int) msToSamples (kFeedFadeMs, fs);
+    settle = false;
+
     if (enable.idle())
     {
         wasIdle = true;
@@ -139,6 +145,8 @@ void TimeModule::process (float* L, float* R, int n) noexcept
     if (wasIdle)
     {
         resetEngines();
+        feed.reset (0.0f);
+        feed.set (1.0f, fadeIn);
         wasIdle = false;
     }
 
@@ -148,13 +156,20 @@ void TimeModule::process (float* L, float* R, int n) noexcept
         float* l = L + off;
         float* r = R + off;
         float sL[kTick] {}, sR[kTick] {}, gL[kTick] {}, gR[kTick] {}, rL[kTick] {}, rR[kTick] {};
+        float xL[kTick], xR[kTick];
+        for (int i = 0; i < m; ++i)
+        {
+            const float f = feed.next();
+            xL[i] = f * l[i];
+            xR[i] = f * r[i];
+        }
 
         for (int e = 0; e < 3; ++e)
             if (specActive[e])
-                spec[e].process (l, r, sL, sR, m);
+                spec[e].process (xL, xR, sL, sR, m);
 
         // The grain buffer always records, so a cloud starts with history.
-        grains.process (l, r, gL, gR, m, grainGain.target > 0.0f);
+        grains.process (xL, xR, gL, gR, m, grainGain.target > 0.0f);
 
         const bool resWanted = resGain.target > 0.0f || resGain.cur > 0.0f;
         if (resWanted && ! resRunning)
@@ -165,7 +180,7 @@ void TimeModule::process (float* L, float* R, int n) noexcept
         else if (! resWanted)
             resRunning = false;
         if (resRunning)
-            res.process (l, r, rL, rR, m);
+            res.process (xL, xR, rL, rR, m);
 
         for (int i = 0; i < m; ++i)
         {

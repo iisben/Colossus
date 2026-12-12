@@ -107,6 +107,50 @@ TEST_CASE ("Convolution kernel swap cross-fades and retires the old kernel", "[c
     CHECK (std::abs (c.getSeconds() - 2.0f) < 0.05f);
 }
 
+TEST_CASE ("A new kernel counts from the first sample of a start", "[conv]")
+{
+    const double fs = 48000.0;
+    const auto older = randomIr (fs, 0.5, 7), newer = randomIr (fs, 0.8, 8);
+    const auto in = pinkNoise (fs, 0.3, 0.2f, 9);
+    ConvolutionReverb c;
+    c.prepare (fs);
+    c.installNow (ConvolutionReverb::buildKernel (newer, fs, fs));
+    const auto expected = runConv (c, in, 32);
+    auto same = [&] {
+        const auto out = runConv (c, in, 32);
+        float md = 0.0f;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < out.getNumSamples(); ++i)
+                md = std::max (md, std::abs (out.getSample (ch, i) - expected.getSample (ch, i)));
+        return md == 0.0f;
+    };
+    // Handed over while nothing plays: in place after the reset, no cross-fade.
+    c.installNow (ConvolutionReverb::buildKernel (older, fs, fs));
+    c.submit (ConvolutionReverb::buildKernel (newer, fs, fs));
+    c.reset();
+    CHECK (std::abs (c.getSeconds() - 0.8f) < 0.01f);
+    CHECK (same());
+    // The same in the middle of a change: the old one still warming or fading
+    // in, with and without the new one waiting behind it.
+    for (double blocks : { 1.2, 2.2 })
+        for (bool behind : { false, true })
+        {
+            INFO (blocks << " blocks after the change" << (behind ? ", one more waiting" : ""));
+            c.collectGarbage();
+            c.installNow (ConvolutionReverb::buildKernel (older, fs, fs));
+            c.submit (ConvolutionReverb::buildKernel (behind ? older : newer, fs, fs));
+            runConv (c, pinkNoise (fs, blocks * c.getLatency() / fs, 0.2f, 10), 32);
+            if (behind)
+                c.submit (ConvolutionReverb::buildKernel (newer, fs, fs));
+            c.reset();
+            CHECK (same());
+        }
+    // The one installed last wins over an older one that still waits.
+    c.submit (ConvolutionReverb::buildKernel (older, fs, fs));
+    c.installNow (ConvolutionReverb::buildKernel (newer, fs, fs));
+    CHECK (same());
+}
+
 TEST_CASE ("Factory impulse responses are embedded and decode", "[conv]")
 {
     for (int i = 0; i < colossus::IRLibrary::kNumFactory; ++i)

@@ -86,6 +86,11 @@ struct Ramp
     }
 };
 
+// A part that comes in during playback starts with empty delay lines, so it
+// fades its input in over this time.  Otherwise it would record the middle of
+// a sound as a step and play that step one delay later.
+constexpr float kFeedFadeMs = 10.0f;
+
 // One-pole low-pass / complementary high-pass.
 struct OnePole
 {
@@ -312,6 +317,18 @@ struct Rng
     float uni() noexcept { return (float) (next() >> 8) * (1.0f / 16777216.0f); }   // [0, 1)
     float bi() noexcept { return uni() * 2.0f - 1.0f; }                             // [-1, 1)
 };
+
+// Random value in [-1, 1) number `index` of a seeded sequence, computed
+// directly (SplitMix64, Steele et al. 2014): the same index always gives the
+// same value, whatever was asked for before.
+inline float indexedRandom (uint32_t seed, int64_t index) noexcept
+{
+    uint64_t z = (uint64_t) seed + (uint64_t) index * 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return (float) (z >> 40) * (1.0f / 8388608.0f) - 1.0f;
+}
 
 // Smooth random modulator: cosine-interpolated random targets ("drift").
 struct DriftLFO

@@ -22,6 +22,7 @@ void ThicknessModule::prepare (double sampleRate)
 {
     fs = sampleRate;
     enable.prepare (fs, 20.0f);
+    feedFade = (int) msToSamples (kFeedFadeMs, fs);
     nl.prepare (fs, kTick, maxOversamplingLog2 (fs));
     nl.setTargetFactorLog2 (nl.getMaxFactorLog2());
     latency = nl.getLatency();
@@ -50,7 +51,6 @@ void ThicknessModule::prepare (double sampleRate)
     octFilt[3].set (150.0f, 0.7071f, fs);
     for (auto& d : octDc)
         d.set (30.0f, 0.7071f, fs);
-    dShelf = dShelfF = -1.0f;
     reset();
 }
 
@@ -94,7 +94,10 @@ void ThicknessModule::reset()
     for (int v = 0; v < kMaxVoices; ++v)
         for (auto* r : { &uniGain[v], &uniPanL[v], &uniPanR[v] })
             r->reset (r->target);
+    ensPhase = 0.25f;   // both taps at the centre
+    ensTri = 0.0f;
     settle = true;
+    dShelf = dShelfF = -1.0f;
     for (auto& r : octAmt)
         r.reset (r.target);
 }
@@ -138,10 +141,7 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
     for (int v = 0; v < kMaxVoices; ++v)
     {
         const bool on = v < V;
-        // A voice that comes back starts from silence, not from the audio it
-        // held when it was switched off.
-        if (on && uniGain[v].cur <= 0.0f && uniGain[v].target <= 0.0f)
-            uni[v].reset();
+        const bool back = on && uniGain[v].cur <= 0.0f && uniGain[v].target <= 0.0f;
         glide (uniGain[v], on ? 1.0f : 0.0f);
         if (! on)
             continue;
@@ -149,6 +149,10 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
         uni[v].setSemitones (det * pos * 0.01f);
         uni[v].setWindowMs (35.0f);
         uni[v].setOffsetMs (3.0f + 2.1f * (float) v);
+        // A voice that comes back starts from silence, not from the audio it
+        // held when it was switched off, and at the delay set just now.
+        if (back)
+            uni[v].reset (settle ? 0 : feedFade);
         const float side = (v % 2 == 0) ? -1.0f : 1.0f;
         const float pan = spread * side * (1.0f - (float) (v / 2) * 2.0f / (float) V);
         glide (uniPanL[v], std::sqrt (0.5f * (1.0f - pan)));
@@ -191,7 +195,6 @@ void ThicknessModule::updateControl (const ParamEngine& pe, bool engaged)
         dShelfF = shF;
     }
     mix.set (pe.get (P::tMix) * 0.01f, kTick);
-    settle = false;
 }
 
 void ThicknessModule::process (float* L, float* R, int n) noexcept
@@ -201,6 +204,9 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
         dryL.push (L[i]);
         dryR.push (R[i]);
     }
+    // Only in the middle of playback: its first sound reaches the layers in full.
+    const int fadeIn = settle ? 0 : feedFade;
+    settle = false;
 
     if (enable.idle())
     {
@@ -224,24 +230,29 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
     if (! dblRun && dblAmt.target > 0.0f)
     {
         for (auto& d : dbl)
-            d.reset();
+            d.reset (fadeIn);
         dblRun = true;
     }
     if (! ensRun && ensAmt.target > 0.0f)
     {
         ens.reset();
+        ensPre.reset();
+        ensPostA.reset();
+        ensPostB.reset();
+        ensFeed.reset (0.0f);
+        ensFeed.set (1.0f, fadeIn);
         ensRun = true;
     }
     if (! uniRun && uniAmt.target > 0.0f)
     {
         for (auto& u : uni)
-            u.reset();
+            u.reset (fadeIn);
         uniRun = true;
     }
     for (int k = 0; k < 4; ++k)
         if (! octRun[k] && octAmt[k].target > 0.0f)
         {
-            oct[k].reset();
+            oct[k].reset (fadeIn);
             octFilt[k].reset();
             if (k < 2)
                 octDc[k].reset();
@@ -268,7 +279,7 @@ void ThicknessModule::process (float* L, float* R, int n) noexcept
                 ensPhase -= 1.0f;
             const float tri = 1.0f - 4.0f * std::abs (ensPhase - 0.5f);
             ensTri = tri + ensTriA * (ensTri - tri);   // rounded corners: no pitch steps
-            ens.push (bbdSat (ensPre.processLP (m)));
+            ens.push (bbdSat (ensPre.processLP (ensFeed.next() * m)));
             const float a = ensPostA.processLP (ens.readHermite (ec + ed * ensTri));
             const float b = ensPostB.processLP (ens.readHermite (ec - ed * ensTri));
             yl += ea * (a - 0.4f * b);

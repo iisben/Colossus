@@ -26,7 +26,9 @@ double cpuPercent (ColossusAudioProcessor& p, const Stereo& src, double fs = 480
         }
         return blocks * block / fs;
     };
-    run (1.0);   // warm-up
+    // Warm-up: until the convolution's 12 s input history is full it sums
+    // fewer partitions, which would understate the load of a long session.
+    run (12.5);
     const auto t0 = std::chrono::steady_clock::now();
     const double audio = run (8.0);
     const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();

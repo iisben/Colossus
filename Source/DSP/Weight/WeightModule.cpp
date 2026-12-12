@@ -65,8 +65,6 @@ void WeightModule::prepare (double sampleRate)
     tracker.prepare (fs);
     gateA = onePoleCoeff (0.02f, fs);
     msA = onePoleCoeff (0.4f, fs);
-    dPbFreq = dPbChar = dRange = dShelfFreq = dBoost = -1.0f;
-    dShelf = -100.0f;
     reset();
 }
 
@@ -85,7 +83,7 @@ void WeightModule::reset()
     tracker.reset();
     fbY = 0.0f;
     flip = 1.0f;
-    phase = 0.0f;
+    phase = inc = 0.0f;
     octBit = 0;
     sineGate = 0.0f;
     inMs = 0.0f;
@@ -99,6 +97,8 @@ void WeightModule::reset()
         r->reset (r->target);
     pbPrev = pbType;
     settle = true;
+    dPbFreq = dPbChar = dRange = dShelfFreq = dBoost = -1.0f;
+    dShelf = -100.0f;
 }
 
 void WeightModule::updateControl (const ParamEngine& pe, bool engaged)

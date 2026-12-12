@@ -57,11 +57,14 @@ using namespace testutil;
 
 namespace
 {
-long audioThreadAllocations (ColossusAudioProcessor& p, double fs, int block, const ParamMap& automation = {})
+// `late`: a state that arrives between prepareToPlay and the first block.
+long audioThreadAllocations (ColossusAudioProcessor& p, double fs, int block, const ParamMap& automation = {}, const juce::MemoryBlock& late = {})
 {
     const auto src = mixSum (drumLoop (fs, 3.0), pad (fs, 3.0));
     p.setPlayConfigDetails (2, 2, fs, block);
     p.prepareToPlay (fs, block);
+    if (! late.isEmpty())
+        p.setStateInformation (late.getData(), (int) late.getSize());
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> buf (2, block);
     long total = 0;
@@ -72,12 +75,13 @@ long audioThreadAllocations (ColossusAudioProcessor& p, double fs, int block, co
         if (k == 200)
             for (auto& [key, v] : automation)   // host automation arrives between blocks
                 setParam (p, key, v);
-        const bool measure = pos > (int) fs;   // after one second of warm-up
         rt::count = 0;
-        rt::armed = measure;
+        rt::armed = true;   // the first block too: it settles the start
+        if (k == 300)
+            p.reset();      // the host stops or jumps
         p.processBlock (buf, midi);
         rt::armed = false;
-        total += measure ? rt::count.load() : 0;
+        total += rt::count.load();
     }
     return total;
 }
@@ -99,9 +103,11 @@ TEST_CASE ("No heap allocation on the audio thread (every preset, automation, 44
     const auto& fp = colossus::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i)
     {
-        ColossusAudioProcessor p;
-        p.presets.loadFactory (i);
-        const long n = audioThreadAllocations (p, 48000.0, 128, { { "m_size", 95.0f }, { "s_decay", 20.0f }, { "c_ir", 2.0f } });
+        ColossusAudioProcessor source, p;
+        juce::MemoryBlock preset;
+        source.presets.loadFactory (i);
+        source.getStateInformation (preset);
+        const long n = audioThreadAllocations (p, 48000.0, 128, { { "m_size", 95.0f }, { "s_decay", 20.0f }, { "c_ir", 2.0f } }, preset);
         if (n != 0)
             failures.push_back (std::string (fp[(size_t) i].name) + ": " + std::to_string (n) + " allocations on the audio thread");
     }
