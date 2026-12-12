@@ -337,15 +337,17 @@ inline double rms (const Stereo& b, int start = 0, int len = -1)
     return std::sqrt (acc / (len * b.getNumChannels()));
 }
 
+// Hann-weighted mean: a low note cut off in mid-cycle at the ends is not DC.
 inline double meanAbsDC (const Stereo& b, int start = 0)
 {
     double worst = 0.0;
+    const int len = b.getNumSamples() - start;
     for (int ch = 0; ch < b.getNumChannels(); ++ch)
     {
         double acc = 0.0;
         for (int i = start; i < b.getNumSamples(); ++i)
-            acc += b.getSample (ch, i);
-        worst = std::max (worst, std::abs (acc / (b.getNumSamples() - start)));
+            acc += b.getSample (ch, i) * (1.0 - std::cos (2.0 * juce::MathConstants<double>::pi * (i - start + 0.5) / len));
+        worst = std::max (worst, std::abs (acc / len));
     }
     return worst;
 }

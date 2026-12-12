@@ -367,3 +367,84 @@ TEST_CASE ("Limiter: low notes stay clean while it works", "[quality][limiter]")
         CHECK (residueDb (out, kFs, 110.0, sec (0.5, kFs), sec (1.2, kFs)) < -100.0);
     }
 }
+
+namespace
+{
+ParamMap saturation (float drive, float curve)
+{
+    return with (kPlain, { { "t_on", 1.0f }, { "t_mix", 100.0f }, { "t_sat_drive", drive }, { "t_sat_lo", 100.0f }, { "t_sat_mid", 100.0f }, { "t_sat_hi", 100.0f },
+                           { "t_sat_lo_type", curve }, { "t_sat_mid_type", curve }, { "t_sat_hi_type", curve } });
+}
+} // namespace
+
+TEST_CASE ("Saturation: quiet sound keeps its tone, no hole where the bands meet", "[quality][saturation]")
+{
+    for (float curve : { 1.0f, 2.0f })   // no hysteresis, no emphasis: flat when quiet
+        for (float x1 : { 60.0f, 220.0f, 900.0f })
+        {
+            const auto out = renderWith (with (saturation (100.0f, curve), { { "t_sat_x1", x1 } }), impulse (kFs, 1.0, 1.0e-4f), { kFs, 256 });
+            const auto lv = [&] (double f) { return toDb (toneLevel (out, kFs, f, 0, out.getNumSamples())); };
+            double lo = 1000.0, hi = -1000.0;
+            for (double f = 40.0; f < 15000.0; f *= 1.1)
+            {
+                lo = std::min (lo, lv (f));
+                hi = std::max (hi, lv (f));
+            }
+            INFO ("curve " << curve << ", low crossover " << x1 << ": " << hi - lo << " dB between the highest and the lowest point");
+            CHECK (hi - lo < 1.0);
+        }
+}
+
+TEST_CASE ("Saturation and exciter: little aliasing", "[quality][saturation]")
+{
+    // 7 kHz, loud and driven: everything below 18 kHz that is not a harmonic is
+    // folded.  The harmonics in that range: 7 and 14 kHz.
+    auto folded = [] (const ParamMap& m, float amp) {
+        const int len = 1 << 15, start = sec (0.5, kFs);
+        const double bin = kFs / len, f = std::round (7013.0 / bin) * bin;
+        const auto out = renderWith (m, sine (kFs, 1.5, f, amp), { kFs, 256 });
+        std::vector<float> w ((size_t) (2 * len), 0.0f);
+        for (int i = 0; i < len; ++i)
+        {
+            const double p = 2.0 * juce::MathConstants<double>::pi * i / len;
+            w[(size_t) i] = out.getSample (0, start + i) * (float) (0.35875 - 0.48829 * std::cos (p) + 0.14128 * std::cos (2.0 * p) - 0.01168 * std::cos (3.0 * p));
+        }
+        juce::dsp::FFT fft (15);
+        fft.performFrequencyOnlyForwardTransform (w.data());
+        double tone = 0.0, rest = 0.0;
+        for (int b = (int) (20.0 / bin); b < (int) (18000.0 / bin); ++b)
+        {
+            const double d = std::abs (b * bin - std::round (b * bin / f) * f) / bin, e = (double) w[(size_t) b] * w[(size_t) b];
+            (d < 6.0 && b * bin > 0.5 * f ? tone : rest) += e;
+        }
+        return 10.0 * std::log10 (rest / tone);
+    };
+    const double limits[4] { -62.0, -78.0, -70.0, -62.0 };   // tape, tube, hard, iron
+    for (int curve = 0; curve < 4; ++curve)
+        for (float amp : { 0.1f, 0.7f })
+        {
+            const double d = folded (saturation (60.0f, (float) curve), amp);
+            INFO ("curve " << curve << ", level " << amp << ": " << d << " dB");
+            CHECK (d < limits[curve]);
+        }
+    const double ex = folded (with (kPlain, { { "t_on", 1.0f }, { "t_mix", 100.0f }, { "t_air", 100.0f } }), 0.3f);
+    INFO ("exciter " << ex << " dB");
+    CHECK (ex < -70.0);
+}
+
+TEST_CASE ("Saturation: each model has its own harmonics", "[quality][saturation]")
+{
+    auto harmonics = [] (float curve, double f, float amp) {
+        const auto out = renderWith (saturation (60.0f, curve), sine (kFs, 2.0, f, amp), { kFs, 256 });
+        std::array<double, 4> h {};
+        for (int k = 1; k <= 3; ++k)
+            h[(size_t) k] = toDb (toneLevel (out, kFs, k * f, sec (0.8, kFs), sec (1.0, kFs)));
+        return h;
+    };
+    const auto tapeLow = harmonics (0.0f, 100.0, 0.1f), tubeLow = harmonics (1.0f, 100.0, 0.1f), ironLow = harmonics (3.0f, 100.0, 0.1f), ironHigh = harmonics (3.0f, 2000.0, 0.1f);
+    CHECK (tapeLow[2] - tapeLow[1] < -80.0);                          // odd harmonics only
+    CHECK (tubeLow[2] > tubeLow[3]);                                  // the second leads
+    CHECK (tubeLow[2] - tubeLow[1] > -30.0);
+    CHECK (ironLow[3] - ironLow[1] > ironHigh[3] - ironHigh[1] + 6.0);   // the core saturates on lows
+    CHECK (ironLow[3] - ironLow[1] > tapeLow[3] - tapeLow[1] + 2.0);
+}

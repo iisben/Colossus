@@ -248,7 +248,7 @@ TEST_CASE ("A NaN left in any stage is muted, cleared at once, and the sound com
     const int block = 64, hit = (int) fs;   // planted after one second
     const auto in = pinkNoise (fs, 2.5, 0.1f);
 
-    SECTION ("the output mutes for about 11 ms, once")
+    SECTION ("the output mutes for its latency and a short fade, once")
     {
         // Mix 0 %, soft clip off: the output is the dry path alone, so it can
         // be compared with an engine that never saw the NaN.
@@ -270,7 +270,7 @@ TEST_CASE ("A NaN left in any stage is muted, cleared at once, and the sound com
             REQUIRE (caught >= hit);
             CHECK (caught < hit + (int) (0.25 * fs));
             // The chunk of NaNs also moved the output stage's own delay line on.
-            const int from = stage == Access::kOutputStage ? hit : caught, to = caught + block + (int) (0.012 * fs);
+            const int from = stage == Access::kOutputStage ? hit : caught, to = caught + block + rig.engine.getLatencySamples() + (int) (0.006 * fs);
             float worst = 0.0f;
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < out.getNumSamples(); ++i)

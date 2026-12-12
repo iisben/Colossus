@@ -74,9 +74,9 @@
     X(tSatLo,      "t_sat_lo",     "Low Drive",        Float, 0, 100, 60, Lin, 0, "%", "", Thick, "Saturation") \
     X(tSatMid,     "t_sat_mid",    "Mid Drive",        Float, 0, 100, 50, Lin, 0, "%", "", Thick, "Saturation") \
     X(tSatHi,      "t_sat_hi",     "High Drive",       Float, 0, 100, 35, Lin, 0, "%", "", Thick, "Saturation") \
-    X(tSatLoType,  "t_sat_lo_type","Low Curve",        Choice, 0, 2, 0, Lin, 0, "", "Tape|Tube|Hard", Thick, "Saturation") \
-    X(tSatMidType, "t_sat_mid_type","Mid Curve",       Choice, 0, 2, 1, Lin, 0, "", "Tape|Tube|Hard", Thick, "Saturation") \
-    X(tSatHiType,  "t_sat_hi_type","High Curve",       Choice, 0, 2, 0, Lin, 0, "", "Tape|Tube|Hard", Thick, "Saturation") \
+    X(tSatLoType,  "t_sat_lo_type","Low Curve",        Choice, 0, 3, 0, Lin, 0, "", "Tape|Tube|Hard|Iron", Thick, "Saturation") \
+    X(tSatMidType, "t_sat_mid_type","Mid Curve",       Choice, 0, 3, 1, Lin, 0, "", "Tape|Tube|Hard|Iron", Thick, "Saturation") \
+    X(tSatHiType,  "t_sat_hi_type","High Curve",       Choice, 0, 3, 0, Lin, 0, "", "Tape|Tube|Hard|Iron", Thick, "Saturation") \
     X(tAir,        "t_air",        "Exciter",          Float, 0, 100, 0, Lin, 0, "%", "", Thick, "Air") \
     X(tAirFreq,    "t_air_freq",   "Exciter Freq",     Float, 1500, 12000, 4500, Log, 0, "Hz", "", Thick, "Air") \
     X(tAirShelf,   "t_air_shelf",  "Air Shelf",        Float, 0, 9, 0, Lin, 0, "dB", "", Thick, "Air") \

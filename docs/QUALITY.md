@@ -10,7 +10,7 @@ cannot replace ears. Where only listening can decide, the text says so.
 | 2 | Algorithmic reverb and plate | done |
 | 3 | Convolution | engine and generated spaces done; recorded spaces wait for your choice (list below) |
 | 4 | Limiter | done |
-| 5 | Saturation, distortion | open |
+| 5 | Saturation, distortion | done |
 | 6 | Bass enhancement | open |
 | 7 | Multiband compression | open |
 | 8 | Stretch, freeze, grains | open |
@@ -129,4 +129,27 @@ Ceiling -0.3 dB. "Limit Pro" is a commercial limiter with its true-peak mode on,
 | Drums, 8 dB over, loudness (RMS) | -12.4 dB | -13.6 dB | -15.7 dB | -14.1 dB | -12.7 to -13.3 dB |
 
 With Soft Clip on, sound pushed far over the ceiling is now about 1 dB quieter than before, because it is no longer
-clipped flat. Delay of the whole plug-in: 6.5 ms instead of 4. CPU: 0.1 % while limiting, nothing otherwise.
+clipped flat. Delay of the whole plug-in: 6.5 ms instead of 4 (9 ms with the bands of section 5). CPU: 0.1 % while limiting, nothing otherwise.
+
+## 5. Saturation, exciter, distortion
+
+* The bands have linear phase now. Before, what the bands added was out of phase with the original where two bands meet:
+  at full drive, quiet sound had a hole of 26 dB at 220 Hz and of 11 dB at 3.2 kHz. Now it is flat within 1 dB. This
+  needs 2.5 ms of delay.
+* Four models instead of three curves. Tape: highs saturate first and come back softer, slight hysteresis. Tube: the bias
+  moves with the level, so the even harmonics grow as it is driven. Hard: as before. Iron (new): a transformer, whose core
+  saturates on lows and leaves highs cleaner.
+* The exciter makes a true second and third harmonic (-11 and -14 dB). Before it was mostly a boost with a third at -16 dB.
+* The distortion has two stages with the lows held back in front, so a bass note no longer chops everything above it as much.
+
+Folded (aliased) sound below 18 kHz, 7 kHz tone, against the tone:
+
+| | Before | After | Two commercial saturators |
+|---|---|---|---|
+| Tape | -127 to -71 dB | -86 to -65 dB | -119 to -35 dB |
+| Tube | -125 to -74 dB | -123 to -82 dB | |
+| Hard | -126 to -61 dB | -127 to -77 dB | |
+| Iron | | -76 to -69 dB | |
+| Exciter (5 kHz) | -57 dB | -89 dB | |
+
+Tape gave up some of its margin for the memory, which is what makes it sound like tape. CPU: saturation 0.3 % of one core.

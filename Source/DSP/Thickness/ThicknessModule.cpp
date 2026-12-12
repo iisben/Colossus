@@ -24,7 +24,7 @@ void ThicknessModule::prepare (double sampleRate)
     feedFade = (int) msToSamples (kFeedFadeMs, fs);
     nl.prepare (fs, kTick, maxOversamplingLog2 (fs));
     nl.setTargetFactorLog2 (nl.getMaxFactorLog2());
-    latency = nl.getLatency();
+    latency = nl.getLatency() + ThicknessNL::baseLatency (fs);
     dryL.prepare (latency + kTick + 4);
     dryR.prepare (latency + kTick + 4);
 

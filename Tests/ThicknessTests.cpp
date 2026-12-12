@@ -167,6 +167,7 @@ TEST_CASE ("Exciter adds air above the band, distortion stays level-matched", "[
     d["t_dist_amt"] = 100.0f;
     d["t_dist_drive"] = 100.0f;
     auto drum = drumLoop (fs, 2.0);
+    drum.applyGain (0.25f);   // below the limiter
     auto dist = renderWith (d, drum, { fs, 256 });
     REQUIRE (allFinite (dist));
     const double gain = toDb (rms (dist) / rms (drum));
