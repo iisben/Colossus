@@ -277,6 +277,9 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
 - 14 December 2026, 1.0.1: a Windows user reported dropouts in FL Studio. The sanitizers found the grain reader
   reading one row past its interpolation table when a fractional position rounded up to 1 in single precision (rare,
   harmless on the Mac, garbage on Windows). Fixed; a new test steps through every preset while audio plays.
+- 14 December 2026, 1.0.2: a new preset name or impulse file (with no knob moving) now marks the project as changed
+  in VST3 hosts, so the host's save prompt, autosave and crash recovery keep it. A test replays a crash from an
+  autosave. Audio Unit hosts are not told (JUCE has no way to); they keep it at the next save or knob change.
 - Open: a listening pass (nobody has heard it yet) and a session in a DAW; the Windows and Linux builds have not been
   tried in a DAW by us.
 

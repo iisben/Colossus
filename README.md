@@ -10,9 +10,9 @@ nothing clips.
 
 ## Download
 
-- **[Colossus 1.0.1 for macOS](https://github.com/iisben/Colossus/releases/latest/download/Colossus-macOS-v1.0.1.zip)** (VST3 and AU, Apple silicon and Intel)
-- **[Colossus 1.0.1 for Windows](https://github.com/iisben/Colossus/releases/latest/download/Colossus-Windows-v1.0.1.zip)** (VST3, 64-bit)
-- **[Colossus 1.0.1 for Linux](https://github.com/iisben/Colossus/releases/latest/download/Colossus-Linux-v1.0.1.zip)** (VST3, x86_64)
+- **[Colossus 1.0.2 for macOS](https://github.com/iisben/Colossus/releases/latest/download/Colossus-macOS-v1.0.2.zip)** (VST3 and AU, Apple silicon and Intel)
+- **[Colossus 1.0.2 for Windows](https://github.com/iisben/Colossus/releases/latest/download/Colossus-Windows-v1.0.2.zip)** (VST3, 64-bit)
+- **[Colossus 1.0.2 for Linux](https://github.com/iisben/Colossus/releases/latest/download/Colossus-Linux-v1.0.2.zip)** (VST3, x86_64)
 
 All versions are on the [releases page](https://github.com/iisben/Colossus/releases). Unzip and copy the plug-in into
 your plug-in folder, then rescan in your DAW:
