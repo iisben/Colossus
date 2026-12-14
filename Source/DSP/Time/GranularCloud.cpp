@@ -99,7 +99,9 @@ void GranularCloud::read (const Grain& g, float& l, float& r) const noexcept
     const auto& k = kernels()[(size_t) g.kernel];
     const auto i = (int64_t) std::floor (g.pos);
     const float x = (float) (g.pos - (double) i) * (float) kKernelPhases;
-    const int p = (int) x;
+    // A fraction a hair under 1 rounds to 1.0f in single precision, which would
+    // pick the row after the last one: stay on the last row with f = 1.
+    const int p = std::min ((int) x, kKernelPhases - 1);
     const float f = x - (float) p;
     const float* __restrict a = k.taps.data() + p * k.points;
     const float* __restrict b = a + k.points;
