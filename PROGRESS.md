@@ -270,6 +270,8 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
   [docs/QUALITY.md](docs/QUALITY.md), section 10. The search is a hidden test (`[.clicksearch]`,
   Tests/ClickSearchTests.cpp), the result a permanent one ("Lists and switches change without a step"). CPU is
   unchanged within the run-to-run spread (default preset 2.2 %, worst preset 9.0 %, stress case 15.1 %).
+  Installed the same day (VST3, AU, Standalone); pluginval strictness 10 passes on the installed VST3 and AU, and
+  `auval -v aufx Clss Bnra` passes.
 - Open: a listening pass (nobody has heard it yet) and a session in a DAW. Nothing was pushed.
 
 ## Milestones
