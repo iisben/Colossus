@@ -10,6 +10,9 @@ ColossusAudioProcessor::ColossusAudioProcessor()
       apvts (*this, nullptr, "COLOSSUS", colossus::createParameterLayout())
 {
     paramEngine.attach (apvts);
+    // A new preset name or impulse file marks the project as changed (VST3:
+    // the host's dirty flag), so it is saved and kept by autosave.
+    props.onChange = [this] { updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); };
     startTimerHz (10);
 }
 

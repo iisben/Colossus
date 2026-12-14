@@ -1291,6 +1291,79 @@ TEST_CASE ("Preset name, user impulse and editor scale survive a session save an
     CHECK (q.presets.currentName() == "Old Session");
 }
 
+TEST_CASE ("The host hears about every change to the preset, and a crash keeps it", "[audit][state]")
+{
+    // Counts what a host would see: parameter edits and "the state changed" notices.
+    struct HostSpy final : juce::AudioProcessorListener
+    {
+        int stateNotices = 0, paramEdits = 0;
+        void reset() { stateNotices = paramEdits = 0; }
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override { ++paramEdits; }
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& d) override
+        {
+            if (d.nonParameterStateChanged)
+                ++stateNotices;
+        }
+    };
+    auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("colossus_dirty_test");
+    tmp.deleteRecursively();
+
+    ColossusAudioProcessor p;
+    p.presets.setUserFolder (tmp);
+    HostSpy host;
+    p.addListener (&host);
+
+    // Loading a preset: the knobs move and the name changes, both reach the host.
+    p.presets.loadFactory (5);
+    CHECK (host.paramEdits > 0);
+    CHECK (host.stateNotices > 0);
+
+    // Saving the sound under a new name changes no knob: only the notice says so.
+    host.reset();
+    REQUIRE (p.presets.saveUser ("Crash Test"));
+    CHECK (host.paramEdits == 0);
+    CHECK (host.stateNotices > 0);
+
+    // Another impulse file while "User" is already selected: no knob moves either.
+    p.setUserImpulse (juce::File ("/Users/someone/IRs/A.wav"));
+    host.reset();
+    p.setUserImpulse (juce::File ("/Users/someone/IRs/B.wav"));
+    CHECK (host.stateNotices > 0);
+
+    // Undo goes back to the old name: the host hears that too.
+    host.reset();
+    p.history.undo();
+    CHECK (host.stateNotices > 0);
+    p.history.redo();
+
+    // Nothing to report: the same name again, or the editor window resized.
+    host.reset();
+    p.props.setPresetName (p.props.presetName());
+    p.props.setUiScale (1.3);
+    CHECK (host.stateNotices == 0);
+
+    // The host autosaves; then the computer crashes and the project is reopened
+    // from that autosave.  The new instance comes back exactly as it was.
+    juce::MemoryBlock autosave;
+    p.getStateInformation (autosave);
+    p.removeListener (&host);
+
+    ColossusAudioProcessor reopened;
+    HostSpy host2;
+    reopened.addListener (&host2);
+    reopened.setStateInformation (autosave.getData(), (int) autosave.getSize());
+    CHECK (host2.stateNotices == 0);   // restoring a project does not mark it changed
+    reopened.removeListener (&host2);
+    CHECK (reopened.presets.currentName() == "Crash Test");
+    CHECK (reopened.props.userIR() == "/Users/someone/IRs/B.wav");
+    const auto& a = p.getParameters();
+    const auto& b = reopened.getParameters();
+    REQUIRE (a.size() == b.size());
+    for (int i = 0; i < a.size(); ++i)
+        CHECK (std::abs (a[i]->getValue() - b[i]->getValue()) < 1.0e-6f);
+    tmp.deleteRecursively();
+}
+
 TEST_CASE ("A user impulse that cannot be loaded says so", "[audit][conv]")
 {
     ColossusAudioProcessor p;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 
 namespace colossus
@@ -12,6 +13,12 @@ namespace colossus
 // they live here behind a lock (a leaf lock: nothing else is called while it
 // is held), and the processor merges them into the saved tree and reads them
 // back from a loaded one.  The stored format is unchanged.
+//
+// A change of the preset name or the user impulse is not a parameter change,
+// so the host would not know the project changed: onChange (set by the
+// processor) tells it, so its "save changes?" prompt and its autosave / crash
+// recovery keep the current preset.  The editor scale and a state the host
+// itself loads (readFrom) do not count as a change to the project.
 class StateProps
 {
 public:
@@ -31,16 +38,8 @@ public:
         const juce::ScopedLock l (lock);
         return scale;
     }
-    void setPresetName (const juce::String& s)
-    {
-        const juce::ScopedLock l (lock);
-        name = s;
-    }
-    void setUserIR (const juce::String& s)
-    {
-        const juce::ScopedLock l (lock);
-        ir = s;
-    }
+    void setPresetName (const juce::String& s) { set (name, s); }
+    void setUserIR (const juce::String& s) { set (ir, s); }
     void setUiScale (double s)
     {
         const juce::ScopedLock l (lock);
@@ -76,7 +75,21 @@ public:
         setUiScale (sc);
     }
 
+    std::function<void()> onChange;   // message thread; never called with the lock held
+
 private:
+    void set (juce::String& field, const juce::String& s)
+    {
+        {
+            const juce::ScopedLock l (lock);
+            if (field == s)
+                return;
+            field = s;
+        }
+        if (onChange)
+            onChange();
+    }
+
     juce::CriticalSection lock;
     juce::String name { "Init" }, ir;
     double scale = 0.0;
