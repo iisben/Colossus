@@ -256,7 +256,7 @@ amount. Modulation is applied on top of macros and is smoothed, so it never clic
 | Pads | Cathedral of Ash · Leviathan Bloom · Frozen Choir · Velvet Abyss · Glass Horizon · Nebula Drift · Ossuary Strings · Aurora Veil · Underworld · Tidal Pulse |
 | Vocals | Void Choir · Hollow Saint · Phantom Doubles · Cold Sermon · Wraith Whisper · Coronation · Legion · Midnight Requiem · Smoke & Concrete · Seance Radio |
 | Drums | Titan Kit · Monolith Gate · Siege Engine · Catacomb Room · Colossus Drums · Arena of Kings · Bomb Shelter · Canyon Ritual · Crypt Tape · Thunderhead |
-| Bass | Leviathan Sub · Iron Floor · Abyssal Growl · Deep Pressure · Tectonic 808 · Neon Undertow · Kraken Reese · Tar Pit · Behemoth Wobble · Deepwater Halo |
+| Bass | Leviathan Sub · Iron Floor · Abyssal Growl · Deep Pressure · Tectonic 808 · Black Undertow · Kraken Reese · Tar Pit · Behemoth Wobble · Deepwater Halo |
 | Guitars | Funeral Wall · Drowned Cathedral · Rust Halo · Black Tide · Glacier Swell · Static Rapture · Ghost Town · Iron Curtain · Glass Labyrinth · Basalt Riff |
 | Cinematic Hits | Hammer of the Gods · Titanfall · Shockwave · Obsidian Impact · Collapse · Earthsplitter · Forged in Steel · Distant Artillery · Shard Storm |
 | Ambient/Drones | Eternal Dusk · Dead Star Drone · Infinite Nave · Grains of Sand · Silent Monolith · Event Horizon · Lunar Tides · Hymn of Giants · Permafrost · Fading Archive |

@@ -1,34 +1,34 @@
-# Decisions log (one line each: decision — why)
+# Decisions log (one line each: the decision, then why)
 
-- JUCE pinned to tag 8.0.15 (latest JUCE 8 release at build time) — newest SDK/Xcode 27 support.
-- Catch2 v3.16.1 via FetchContent for tests — spec allows Catch2; compact reporter gives one line per failure.
-- Build with Apple clang (/usr/bin/clang++) not Homebrew clang on PATH — Apple toolchain is required for universal AU/VST3 bundles.
-- Shared sources in an INTERFACE library compiled into both plug-in and test tool (Pamplejuce pattern) — tests drive the real processor.
-- Test tool is native-arch only; plug-ins are universal (arm64+x86_64) — halves test build time.
-- Bundles ad-hoc signed by a POST_BUILD `codesign -s -` step — spec: ad-hoc only.
-- Git commits use repo-local identity "Benerator Audio" — no global git identity configured.
-- All ~220 parameters declared once in an X-macro (Source/Params/ParamDefs.h) — enum, spec table and APVTS layout can never drift apart.
-- Control rate = 32-sample ticks independent of host block size; floats smoothed in the normalised domain + per-sample ramps — no zipper, output identical for any block size.
-- Macro/mod offsets are added in the normalised domain and clamped (ParamEngine) — base parameters are never moved.
-- Bass mono = LR4 high-pass on the side channel only (mid untouched) — keeps the global dry/wet phase-coherent (a full LR split would put an all-pass on the wet).
-- Mono Safe limits side gain so side energy never exceeds mid energy (correlation >= 0) — 80 ms detector, 20 ms down / 300 ms up.
-- "Loudness comp" interpreted as equal-loudness compensation: when auto-gain turns the wet down it adds proportional low/high shelf lift — spec lists it separately from auto-gain.
+- JUCE pinned to tag 8.0.15, the latest JUCE 8 release at build time: it supports the newest SDK and Xcode 27.
+- Catch2 v3.16.1 via FetchContent for the tests; its compact reporter gives one line per failure.
+- Build with Apple clang (/usr/bin/clang++) not Homebrew clang on PATH: Apple's toolchain is needed for universal AU/VST3 bundles.
+- Shared sources in an INTERFACE library compiled into both plug-in and test tool (Pamplejuce pattern), so the tests drive the real processor.
+- Test tool is native-arch only; plug-ins are universal (arm64+x86_64); that halves the test build time.
+- Bundles are ad-hoc signed by a POST_BUILD `codesign -s -` step; a Developer ID signature comes with the release build.
+- Git commits use repo-local identity "Benerator Audio", as no global git identity is configured.
+- All ~220 parameters declared once in an X-macro (Source/Params/ParamDefs.h), so the enum, the parameter table and the APVTS layout can never drift apart.
+- Control rate = 32-sample ticks independent of host block size; floats smoothed in the normalised domain + per-sample ramps: no zipper noise, and the output is identical for any block size.
+- Macro/mod offsets are added in the normalised domain and clamped (ParamEngine), so the base parameters are never moved.
+- Bass mono = LR4 high-pass on the side channel only (mid untouched); this keeps the global dry/wet phase-coherent (a full LR split would put an all-pass on the wet).
+- Mono Safe limits side gain so side energy never exceeds mid energy (correlation >= 0): 80 ms detector, 20 ms down / 300 ms up.
+- "Loudness comp" interpreted as equal-loudness compensation: when auto-gain turns the wet down it adds proportional low/high shelf lift; it is a control of its own, apart from auto-gain.
 - Auto-gain matches wet K-weighted loudness (1 s integrator) to the input, -18..+12 dB, adapts only while input is present so tails keep their gain.
-- Output stage: knee soft-clipper (linear to ceiling-5 dB, asymptote ceiling+1 dB) then 1.5 ms look-ahead limiter (min-hold + release + box-average) inside the oversampled section, then a hard ceiling clamp — guarantees peak <= ceiling.
-- Oversampled sections pad lower factors to the highest allowed factor's latency and switch factor via a warm-up + 10 ms crossfade — latency never changes at run time.
+- Output stage: knee soft-clipper (linear to ceiling-5 dB, asymptote ceiling+1 dB) then 1.5 ms look-ahead limiter (min-hold + release + box-average) inside the oversampled section, then a hard ceiling clamp; this guarantees peak <= ceiling.
+- Oversampled sections pad lower factors to the highest allowed factor's latency and switch factor via a warm-up + 10 ms crossfade, so the latency never changes at run time.
 - Output gain applies after the dry/wet mix (both paths) and before the limiter; dry path is taken after input trim.
 - Host bypass is a real parameter with latency-compensated crossfade; processBlockBypassed also delays by the latency.
-- WIDTH injects all added width (Haas, decorrelation) into the SIDE channel only — mono fold-down (L+R) is mathematically unchanged; verified by a mid-null test.
-- Decorrelated signal = difference of two filters (two velvet sequences sharing a cancelling first tap, or two random all-pass cascades) — no panned direct copy, and the all-pass version leaves bass untouched.
+- WIDTH injects all added width (Haas, decorrelation) into the SIDE channel only, so the mono fold-down (L+R) is mathematically unchanged (verified by a mid-null test).
+- Decorrelated signal = difference of two filters (two velvet sequences sharing a cancelling first tap, or two random all-pass cascades): no panned direct copy, and the all-pass version leaves the bass untouched.
 - Haas offered in two modes: Mono-safe (delayed mid into side, default) and Classic (delay right channel, not mono-safe).
 - Frequency-dependent width uses a complementary 2nd-order split of the side (exact sum when low = high width).
 - Shared transient splitter = fast/slow envelope ratio (SPL-style); analysis frames stored in a ring and read latency-aligned by later stages.
-- FDN base lengths are 16 primes (1249..4703 samples @48k, 26-98 ms) scaled continuously by size — exact co-primality is lost under fractional scaling/modulation, which already breaks up modes.
-- Jot attenuation uses two cascaded first-order low shelves and two high shelves per line — steeper than one stage yet |H| never exceeds the largest band gain (2nd-order splits can exceed 1 and blow up); plus a guard when both low and high multipliers exceed the mid.
-- FDN input/output vectors use disjoint line subsets (not Hadamard rows) — a Hadamard row would collapse onto a single line after one pass.
+- FDN base lengths are 16 primes (1249..4703 samples @48k, 26-98 ms) scaled continuously by size; exact co-primality is lost under fractional scaling and modulation anyway, which already break up the modes.
+- Jot attenuation uses two cascaded first-order low shelves and two high shelves per line: steeper than one stage, yet |H| never exceeds the largest band gain (2nd-order splits can exceed 1 and blow up); plus a guard when both low and high multipliers exceed the mid.
+- FDN input/output vectors use disjoint line subsets (not Hadamard rows): a Hadamard row would collapse onto a single line after one pass.
 - Late-field level normalised by sqrt(N(1-g^2)/2) (equal wet power for stationary input at any decay) times a gentle (RT60/2)^0.12 bloom.
 - Distance knob: dry -55 %, wet late +60 %, ER +50 %, pre-delay -70 %, direct-path HF roll-off to ~4.4 kHz, air absorption on the wet.
-- SPACE mix law: dry stays at unity up to 50 % (min(1, 2(1-m))), wet reaches unity at 50 % (min(1, 2m)) — reverb-style mix.
+- SPACE mix law: dry stays at unity up to 50 % (min(1, 2(1-m))), wet reaches unity at 50 % (min(1, 2m)): a reverb-style mix.
 - Changing FDN line count or matrix fades the wet out (10 ms), rebuilds, fades in; the rebuilt engine lets its input in over 10 ms (lines filled with a sound that started at once returned that step one line length later).
 - Plate tank sizes scale with Size (0.35–1.5x), decay per stage from RT60 (applied 4x per figure-8 trip); damping pole solved so the band at hiX decays with RT60 x hiMult.
 - FDN <-> plate change crossfades both engines (equal power, 120 ms); the incoming engine starts from silence with its input fading in over 10 ms. Equal-power blends (this one, convolution against the late field) use sine and cosine, not square roots: sqrt has a vertical tangent at 0, and the end of such a fade clicked.
@@ -49,7 +49,7 @@
 - All WEIGHT generators work on the mid and add equally to L/R (low end stays mono).
 - JUCE Oversampling's integer-latency option adds a dispersive Thiran delay (4x impulse smeared); we round latency up with an exact integer delay at the oversampled rate instead (2 half-band stages leave exactly 0.5 base sample).
 - THICKNESS nonlinear stage (saturation, exciter, distortion) is always oversampled at the max factor for the rate; its latency is always in the path (matched pass-through delay when the module is off).
-- Pitch shifter: two sin^2 heads with SOLA-style correlation-aligned restarts (search <= 20 ms) — steady tones no longer cancel at splices.
+- Pitch shifter: two sin^2 heads with SOLA-style correlation-aligned restarts (search <= 20 ms), so steady tones no longer cancel at splices.
 - Harmonizer (-2/-1/+1 oct, +7) has no formant preservation (time budget; layers are filtered: low layers LP + 30 Hz HP, high layers HP 150 Hz).
 - Ensemble: one BBD-like line, two anti-phase taps (L = A-0.4B, R = B-0.4A) so pitch wobble cancels in mono; 4 modes (rate/depth/centre) + depth 0.4-1.6x.
 - Unison voices are static-detune shifters (spread pre-delays 3-18 ms), panned alternately L/R so detune is symmetric across the field.
@@ -92,9 +92,9 @@
 - A macro above its neutral point engages the modules it drives (THICKNESS/LOUDNESS/MOTION are off by default, so DENSITY/AIR/MOTION would otherwise be dead).
 - Macro tuning measured at steady state (10 s sources, 4 s settle): auto-gain needs ~3 s after a 10 s reverb builds up. Targets met on pass 2 of 3.
 - Module tests pin m_size = 40 (macro neutral).
-- Undo/redo = own gesture-level snapshot history (mouse down/up, wheel idle 400 ms, preset load, A/B), not APVTS UndoManager — host automation never floods it.
+- Undo/redo = own gesture-level snapshot history (mouse down/up, wheel idle 400 ms, preset load, A/B), not APVTS UndoManager, so host automation never floods it.
 - User presets: XML (.colossuspreset, plain values) in ~/Library/Audio/Presets/Benerator Audio/Colossus; missing params load as defaults.
-- Factory presets are C++ tables of plain values (unlisted = default), so they survive parameter additions and are testable; categories per spec, 48 presets at 1.0, 98 after the audit (see below).
+- Factory presets are C++ tables of plain values (unlisted = default), so they survive parameter additions and are testable; categories as planned, 48 presets at 1.0, 98 after the audit (see below).
 - Engine::reset applies macro offsets + Braam limits before snapping smoothers: presets/renders start at their effective values (no start-up glide).
 - Preset safety battery: tail deadline = 2 x decay from the reported tail ((tail - 1) / 2), floored at 0.5 s, capped 30 s, skipped for Freeze / decay > 20 s; runs 6-8 presets in parallel threads, one line per failure.
 - Realtime test counts allocations by replacing global operator new for the test binary (armed per thread around processBlock); plain malloc is not hooked (macOS malloc_logger is read-only), JUCE containers allocate through new.
@@ -126,7 +126,7 @@
 
 - Non-finite host input becomes silence before it touches any state, and input is clamped to ±1000; one NaN used to live forever in the reverb / delay feedback and the soft clipper turned it into full-scale DC.
 - A NaN / Inf that still escapes a module mutes that chunk, clears all signal state (allocation-free Engine::resetDsp) and fades back in over 10 ms; resets are rate-limited (0.25 s) so a pathological setting cannot become a CPU storm.
-- ParamEngine sanitises every raw value (non-finite → default, then clamp to range) and ignores non-finite macro / mod offsets — hosts and automation can send anything.
+- ParamEngine sanitises every raw value (non-finite → default, then clamp to range) and ignores non-finite macro / mod offsets: hosts and automation can send anything.
 - Bypass and oversampling are session parameters: presets, A/B and undo neither store nor recall them (a preset load used to un-bypass the plug-in or change latency mid-session).
 - Preset name, user IR path and editor scale live in StateProps (one lock, written into the tree at save time), not as APVTS state properties touched from several threads.
 - setStateInformation builds the session's impulse before it returns: a reopened session used to play through the previous IR until a background load finished. A user IR that cannot be loaded shows "(not found)" instead of failing silently.

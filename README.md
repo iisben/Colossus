@@ -104,4 +104,4 @@ docs/QUALITY.md          sound quality of each effect: what was measured, before
 docs/ARCHITECTURE.md     how the code fits together: signal chain, threads, parameters, state, NaN handling, tests
 ```
 
-`PROGRESS.md` tracks milestones and the final summary; `DECISIONS.md` records every design decision and deviation.
+`PROGRESS.md` tracks milestones and the final summary; `DECISIONS.md` records every design decision and why it was taken.

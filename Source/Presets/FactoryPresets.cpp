@@ -191,7 +191,7 @@ const std::vector<FactoryPreset>& factoryPresets()
             { "t_sat_lo", 70 }, { "t_sat_mid", 40 }, { "t_sat_hi", 10 }, { "t_sat_lo_type", 1 }, { "t_sat_x1", 180 },
             { "s_mix", 6 }, { "s_locut", 400 }, { "s_decay", 1 }, { "sf_bass_freq", 150 } } },
         // Synthwave / electro bass: mono sub, chorused and widened harmonics above 220 Hz.
-        { "Neon Undertow", "Bass",
+        { "Black Undertow", "Bass",
           { { "m_size", 35 }, { "t_on", 1 }, { "t_ens_amt", 35 }, { "t_ens_mode", 1 }, { "t_ens_depth", 55 },
             { "wd_hi_width", 165 }, { "wd_xover", 220 }, { "wd_width", 120 }, { "wd_lo_width", 40 }, { "sf_bass_freq", 140 },
             { "l_on", 1 }, { "l_ott_depth", 18 }, { "s_mix", 8 }, { "s_locut", 350 }, { "s_decay", 1.2f } } },

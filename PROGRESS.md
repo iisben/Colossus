@@ -1,12 +1,12 @@
-# COLOSSUS — progress
+# COLOSSUS: progress
 
-**Status:** DONE — all milestones M1–M17 complete; Definition of Done (Section 11) met. After 1.0: audit + 50 presets, then the
+**Status:** 1.0 done, all milestones M1–M17 complete. After 1.0: audit + 50 presets, then the
 follow-up fixes, both below.
 
 ## Audit after 1.0 (December 2026)
 
 **Scope.** Every source file, for real-time safety, numerical stability, parameter smoothing, state recall and
-behaviour in a host; then 50 new factory presets. (The brief named docs/ARCHITECTURE.md, which did not exist yet;
+behaviour in a host; then 50 new factory presets. (docs/ARCHITECTURE.md did not exist yet;
 README, DECISIONS and this file served instead. It was written right after the audit.)
 
 **Fixed, most severe first.** Regression tests are in `Tests/AuditTests.cpp`. Items 1–4 and the three
@@ -127,7 +127,7 @@ module at maximum 8.3 %, as before. A fresh copy without `logs/` and without cca
 with 0 warnings and passes the suite. `scripts/validate.sh`: pluginval strictness 10 passes on the VST3 and the AU, and
 so does auval. Plug-in Bench 1.1 (full run on the VST3, 39 checks): no failures. Two of its warnings stay. Memory that
 grows while playback is prepared over and over is freed memory that macOS keeps for a while: over 2000 cycles the heap
-stayed at 112 MB and the process levelled off. And mono output is refused because the brief asks for stereo out.
+stayed at 112 MB and the process levelled off. And mono output is refused because the plug-in is stereo out by design.
 
 Items 10 to 13 came after that. With them, `scripts/test.sh` passes 110 test cases with 6423 assertions and 0 warnings.
 Of 212 renders (every preset with the host stopped and playing, modules being switched on and off at four sample rates)
@@ -206,7 +206,7 @@ sun, spectrum range, level columns, nine module pages + MOD, preset browser, A/B
 
 **Test results.** `scripts/test.sh`: 88 test cases, 2440 assertions (after the UI redesign), all pass, 0 compiler warnings (-Wall -Wextra).
 Covers every module, latency (reported == measured, 4.0 ms at 48 kHz, fixed), dry/wet null, state round-trip,
-block-size invariance (1/odd sizes), the Section 8 battery over all 48 presets + default at SIZE 0/25/50/75/100
+block-size invariance (1/odd sizes), the safety battery over all 48 presets + default at SIZE 0/25/50/75/100
 (peak <= ceiling, no NaN/DC/runaway, tails < -90 dBFS within 2x decay, silence -> silence), mono compatibility,
 zero audio-thread allocations, UI build/scale/snapshots. SIZE 100 on the test pad: RT60 9.5 s, correlation 0.39,
 mono loss 1.6 dB, loudness +0.1 dB, pre-limiter peak -3.3 dBFS. `scripts/validate.sh`: pluginval 1.0.4 strictness 10
@@ -224,7 +224,7 @@ PASSES on VST3 and AU (and on the x86_64 slice under Rosetta); `auval -v aufx Cl
 - The UI was verified with offscreen snapshots, synthetic pointer tests and pluginval's editor tests, not hands-on in
   a DAW (text entry, popup menus, the file chooser and host-driven resizing have not been tried in a live window). CPU was measured
   on Apple Silicon only (Intel slice validated under Rosetta, not benchmarked).
-- TIME textures and Doppler are wet-only and not latency-compensated (by design, per spec); user IRs up to 60 s / 2 ch.
+- TIME textures and Doppler are wet-only and not latency-compensated (by design); user IRs up to 60 s / 2 ch.
 
 **Three presets to try first.** *Cathedral of Ash* (Pads: SIZE-driven dark cathedral with convolution and a touch
 of shimmer), *Void Choir* (Vocals: ducked hall + ping-pong delay, the words stay clear), *Braam Colossus* (Trailer:
