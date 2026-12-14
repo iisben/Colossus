@@ -8,6 +8,28 @@ wideners, doublers, saturators and a limiter, and then it falls apart in mono or
 whole chain in one window and keeps the result tight: the low end stays mono, the mono mix keeps its level, and
 nothing clips.
 
+## Download
+
+- **[Colossus 1.0.0 for macOS](https://github.com/iisben/Colossus/releases/latest/download/Colossus-macOS-v1.0.0.zip)** (VST3 and AU, Apple silicon and Intel)
+- **[Colossus 1.0.0 for Windows](https://github.com/iisben/Colossus/releases/latest/download/Colossus-Windows-v1.0.0.zip)** (VST3, 64-bit)
+- **[Colossus 1.0.0 for Linux](https://github.com/iisben/Colossus/releases/latest/download/Colossus-Linux-v1.0.0.zip)** (VST3, x86_64)
+
+All versions are on the [releases page](https://github.com/iisben/Colossus/releases). Unzip and copy the plug-in into
+your plug-in folder, then rescan in your DAW:
+
+| | VST3 | AU |
+|---|---|---|
+| macOS | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/Components` |
+| Windows | `C:\Program Files\Common Files\VST3` | |
+| Linux | `~/.vst3` | |
+
+On macOS the plug-in is not notarized yet, so Gatekeeper may refuse it the first time. If your DAW does not see it,
+run this once in Terminal and rescan:
+
+```bash
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Colossus.vst3 ~/Library/Audio/Plug-Ins/Components/Colossus.component
+```
+
 ![Colossus at SIZE 100](Screenshots/colossal.png)
 
 ## How it works
@@ -24,29 +46,10 @@ them recorded in real places), TIME (blur, freeze, grains, resonators), MOTION, 
 SAFETY stage that is always on.
 
 106 presets come with it, sorted by what you put through them: pads, vocals, drums, bass, guitars, cinematic hits,
-ambient, witch house, trailer, recorded spaces and utility.
+ambient, witch house, trailer, recorded spaces and utility. The [manual](MANUAL.md) explains every module and every
+control.
 
 ![SIZE 40, the default](Screenshots/default.png)
-
-## Download
-
-Builds for macOS (VST3 and AU, Apple silicon and Intel), Windows (VST3) and Linux (VST3) are on the
-[releases page](../../releases). Unzip and copy the plug-in into your plug-in folder:
-
-| | VST3 | AU |
-|---|---|---|
-| macOS | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/Components` |
-| Windows | `C:\Program Files\Common Files\VST3` | |
-| Linux | `~/.vst3` | |
-
-On macOS the plug-in is not notarized yet, so Gatekeeper may refuse it the first time. If your DAW does not see it,
-run this once in Terminal and rescan:
-
-```bash
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Colossus.vst3 ~/Library/Audio/Plug-Ins/Components/Colossus.component
-```
-
-The [manual](MANUAL.md) explains every module and every control.
 
 ## More pictures
 
