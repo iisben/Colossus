@@ -2,7 +2,7 @@
 
 How the code is put together: the order audio passes through it, which thread runs what, how a parameter reaches the
 DSP, what is saved where, what happens to a NaN, and how it is all tested. Checked against the code of 12 December 2026:
-the audit after 1.0 (commit `587840a`) and the [follow-up fixes](../PROGRESS.md#follow-up-fixes).
+the audit after 1.0 (commit `6c2db3b`) and the [follow-up fixes](../PROGRESS.md#follow-up-fixes).
 
 | Read | for |
 |---|---|
@@ -427,7 +427,7 @@ The visual concept is described in
 ## 7. Build, tests and scripts
 
 CMake collects all of `Source/` in one interface library, `ColossusCore`, and compiles it into two products: the
-plug-in (VST3, AU and Standalone, universal) and `ColossusTests` (Catch2, the Mac's own architecture). The tests
+plug-in (VST3 and AU, universal; the standalone app was dropped in December 2026) and `ColossusTests` (Catch2, the Mac's own architecture). The tests
 therefore drive the real `ColossusAudioProcessor`, offline. `tools/IRGen` generates the five computed impulse responses
 during the build, and they are embedded as binary data.
 
@@ -464,3 +464,11 @@ Hidden tests run only when named by tag, and mostly print measurements:
 | `validate.sh [--no-build]` | runs `install.sh`, then pluginval at strictness 10 on the installed VST3 and AU, then `auval` |
 
 Usage and requirements are in the [README](../README.md#build).
+
+
+---
+
+The four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) are adapted from the
+[Sonic Palimpsest Impulse Response Library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/),
+© 2022 Sonic Palimpsest team, University of Kent, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The changes made to them are listed in `Assets/Spaces/LICENSE.txt`. The authors do not endorse this plug-in.

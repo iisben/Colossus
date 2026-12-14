@@ -38,9 +38,12 @@ FetchContent_MakeAvailable(Catch2)
 # IR WAVs that are then embedded with juce_add_binary_data.  Not optional: the
 # factory impulses are part of the plug-in, so CMake stops if it is missing.
 # ---------------------------------------------------------------------------
+# Our own sources are held to -Wall -Wextra (MSVC: /W4) with zero warnings.
+set(COLOSSUS_WARNINGS $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall;-Wextra>)
+
 add_executable(ColossusIRGen tools/IRGen/IRGen.cpp)
 set_target_properties(ColossusIRGen PROPERTIES OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
-target_compile_options(ColossusIRGen PRIVATE -Wall -Wextra -O2)
+target_compile_options(ColossusIRGen PRIVATE ${COLOSSUS_WARNINGS} $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-O2>)
 set(COLOSSUS_IR_NAMES Cathedral Silo Tunnel Canyon Void)
 set(COLOSSUS_IR_DIR ${CMAKE_CURRENT_BINARY_DIR}/GeneratedIRs)
 set(COLOSSUS_IR_FILES)
@@ -84,11 +87,10 @@ target_compile_definitions(ColossusCore INTERFACE
     COLOSSUS_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(ColossusCore INTERFACE ColossusIRData juce::juce_audio_utils juce::juce_dsp)
 
-# Our own sources are held to -Wall -Wextra with zero warnings.
-set_source_files_properties(${COLOSSUS_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+set_source_files_properties(${COLOSSUS_SOURCES} PROPERTIES COMPILE_OPTIONS "${COLOSSUS_WARNINGS}")
 
 # ---------------------------------------------------------------------------
-# The plug-in: VST3, AU, Standalone.
+# The plug-in: VST3 everywhere, AU on macOS.
 # ---------------------------------------------------------------------------
 juce_add_plugin(Colossus
     COMPANY_NAME "Benerator Audio"
@@ -96,7 +98,7 @@ juce_add_plugin(Colossus
     BUNDLE_ID com.beneratoraudio.colossus
     PLUGIN_MANUFACTURER_CODE Bnra
     PLUGIN_CODE Clss
-    FORMATS VST3 AU Standalone
+    FORMATS VST3 AU
     PRODUCT_NAME "Colossus"
     PLUGIN_NAME "Colossus"
     DESCRIPTION "Makes any sound gigantic"
@@ -108,23 +110,23 @@ juce_add_plugin(Colossus
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
     AU_MAIN_TYPE kAudioUnitType_Effect
-    VST3_CATEGORIES Fx Reverb Spatial
-    MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "Colossus processes live audio input.")
+    VST3_CATEGORIES Fx Reverb Spatial)
 
 target_link_libraries(Colossus PRIVATE
     ColossusCore
     juce::juce_recommended_config_flags)
 
-# Ad-hoc sign every bundle after it is built (no developer account needed).
-foreach(fmt VST3 AU Standalone)
-    if(TARGET Colossus_${fmt})
-        add_custom_command(TARGET Colossus_${fmt} POST_BUILD
-            COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:Colossus_${fmt}>"
-            COMMENT "Ad-hoc signing Colossus ${fmt}"
-            VERBATIM)
-    endif()
-endforeach()
+# macOS: ad-hoc sign every bundle after it is built (no developer account needed).
+if(APPLE)
+    foreach(fmt VST3 AU)
+        if(TARGET Colossus_${fmt})
+            add_custom_command(TARGET Colossus_${fmt} POST_BUILD
+                COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:Colossus_${fmt}>"
+                COMMENT "Ad-hoc signing Colossus ${fmt}"
+                VERBATIM)
+        endif()
+    endforeach()
+endif()
 
 # ---------------------------------------------------------------------------
 # Test + benchmark tool (native arch only, for speed).
@@ -132,7 +134,7 @@ endforeach()
 file(GLOB COLOSSUS_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.h)
 juce_add_console_app(ColossusTests PRODUCT_NAME "ColossusTests")
 target_sources(ColossusTests PRIVATE ${COLOSSUS_TEST_SOURCES})
-set_source_files_properties(${COLOSSUS_TEST_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+set_source_files_properties(${COLOSSUS_TEST_SOURCES} PROPERTIES COMPILE_OPTIONS "${COLOSSUS_WARNINGS}")
 target_link_libraries(ColossusTests PRIVATE
     ColossusCore
     Catch2::Catch2
@@ -149,7 +151,7 @@ endforeach()
 # ---------------------------------------------------------------------------
 juce_add_console_app(ColossusRender PRODUCT_NAME "ColossusRender")
 target_sources(ColossusRender PRIVATE tools/Render/Main.cpp)
-set_source_files_properties(tools/Render/Main.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+set_source_files_properties(tools/Render/Main.cpp PROPERTIES COMPILE_OPTIONS "${COLOSSUS_WARNINGS}")
 target_link_libraries(ColossusRender PRIVATE
     ColossusCore
     juce::juce_recommended_config_flags)

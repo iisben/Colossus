@@ -586,3 +586,10 @@ Every parameter, as the host sees it (ID · name · range · default). Choice pa
 | `mo_s1_src` … `mo_s8_src` | Slot n Source | None · LFO 1 · LFO 2 · Envelope | None |
 | `mo_s1_dst` … `mo_s8_dst` | Slot n Dest | None · Reverb Size · Reverb Decay · Reverb Mix · Pre-delay · Shimmer · Reverb Mod · Width · Haas · Decorrelation · Filter Cutoff · Filter Res · Pan Depth · Grain Density · Grain Size · Blur · Resonator · Delay Feedback · Delay Level · Drive · Ensemble · Psycho Bass · OTT Depth · Tilt | None |
 | `mo_s1_amt` … `mo_s8_amt` | Slot n Amount | −100 – 100 % | 0 % |
+
+---
+
+The four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) are adapted from the
+[Sonic Palimpsest Impulse Response Library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/),
+© 2022 Sonic Palimpsest team, University of Kent, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The changes made to them are listed in `Assets/Spaces/LICENSE.txt`. The authors do not endorse this plug-in.

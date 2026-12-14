@@ -272,7 +272,9 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
   unchanged within the run-to-run spread (default preset 2.2 %, worst preset 9.0 %, stress case 15.1 %).
   Installed the same day (VST3, AU, Standalone); pluginval strictness 10 passes on the installed VST3 and AU, and
   `auval -v aufx Clss Bnra` passes.
-- Open: a listening pass (nobody has heard it yet) and a session in a DAW. Nothing was pushed.
+- 14 December 2026: the standalone app was dropped (VST3 and AU only), the build made portable, and a GitHub Actions
+  workflow builds on macOS, Windows and Linux. Published to GitHub (iisben/Colossus) with a release page.
+- Open: a listening pass (nobody has heard it yet) and a session in a DAW.
 
 ## Milestones
 
@@ -295,3 +297,11 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
 - [x] M17 Docs + install script
 - [x] UI redesign (Colossus 01 by iisben)
 - [x] Sound quality: all effects reworked (listening pass open)
+
+
+---
+
+The four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) are adapted from the
+[Sonic Palimpsest Impulse Response Library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/),
+© 2022 Sonic Palimpsest team, University of Kent, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The changes made to them are listed in `Assets/Spaces/LICENSE.txt`. The authors do not endorse this plug-in.

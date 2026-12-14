@@ -327,3 +327,11 @@ On the loud tone WIDTH on was -6.6 dB (a step of half the signal) and is -57 dB 
 gain riding measures around -47 dB: that is its work, not a click. The permanent test "Lists and switches change
 without a step" holds every move in the table below -60 dB (lines and matrix: -54 dB) on the wide and the
 side-heavy tone.
+
+
+---
+
+The four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) are adapted from the
+[Sonic Palimpsest Impulse Response Library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/),
+© 2022 Sonic Palimpsest team, University of Kent, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The changes made to them are listed in `Assets/Spaces/LICENSE.txt`. The authors do not endorse this plug-in.

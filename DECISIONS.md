@@ -100,7 +100,7 @@
 - Realtime test counts allocations by replacing global operator new for the test binary (armed per thread around processBlock); plain malloc is not hooked (macOS malloc_logger is read-only), JUCE containers allocate through new.
 - Validation runs on the installed bundles (an AU is only visible to macOS once installed): validate.sh = install.sh, then pluginval 1.0.4 level 10 on VST3 + AU, then auval.
 - pluginval's AU "Current program is -1" warning is left as is: a single program is JUCE's default; exposing 98 host programs risks hosts calling setCurrentProgram over restored sessions. Presets live in our own browser.
-- Standalone installs to ~/Applications (no admin rights); install only ever replaces Colossus' own bundles (rsync --delete scoped to the bundle).
+- (Standalone dropped in December 2026: only VST3 and AU are built.) Standalone used to install to ~/Applications (no admin rights); install only ever replaces Colossus' own bundles (rsync --delete scoped to the bundle).
 - CPU harness: 8 s of drums+pad per preset after a warm-up (1 s at first, 12.5 s since the follow-up fixes), single thread, % = processing time / audio time; numbers in README/MANUAL are from an M4 Pro.
 - MANUAL's parameter reference is generated from ParamDefs.h (one table per module), so it matches the host-visible IDs, ranges and defaults.
 
@@ -181,3 +181,11 @@ Measurements, before and after, are in [docs/QUALITY.md](docs/QUALITY.md). The d
 - High Decay makes up for only half the energy that the highs lose. Full compensation made a darker setting start brighter.
 - FFT tables are shared by all modules and instances. Making them anew in every `prepare()` cost 2.5 MB that macOS did not take back each time.
 - Switches and lists (December 2026): an engine that restarts in the middle of a sound lets its input in instead of starting on the sound at once; otherwise its lines return the sound's abrupt start as a step, after the fade that covered the switch is over. This holds for the late reverb (lines, matrix, algorithm), the Haas lines and the decorrelators of WIDTH, the spectral engines of TIME (40 ms, as long as their output fade) and the resonator (its input and loop coefficients glide like its tuning). The delay crossfades what it writes into its lines as well as what it reads, so the seam between two modes never comes back one delay time later. A reverb or delay switched on in the middle of a sound lets its input in over 2 ms (`kEngageFadeMs`): long enough to turn a step into a kink 40 dB quieter, short enough to keep the attack of a hit it is switched on for (the earlier decision, no input fade at all, left a click 24 dB below a sustained sound). On loud material the SAFETY limiter's own gain riding sits around -47 dB in this measure; that is its work, not a click.
+
+
+---
+
+The four recorded spaces (Covered Slip, Yarn Store, Submarine, Shelter) are adapted from the
+[Sonic Palimpsest Impulse Response Library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/),
+© 2022 Sonic Palimpsest team, University of Kent, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The changes made to them are listed in `Assets/Spaces/LICENSE.txt`. The authors do not endorse this plug-in.
