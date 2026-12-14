@@ -52,7 +52,10 @@ public:
     static constexpr int kMaxLines = 16;
 
     void prepare (double sampleRate, Voice voiceToUse);
-    void reset();
+    // fadeIn > 0 (samples): the input fades in, see kFeedFadeMs.  An engine that
+    // restarts in the middle of a sound would otherwise fill its lines with a
+    // sound that starts at once, and every line returns that step.
+    void reset (int fadeIn = 0);
     void setStructure (int numLines, int matrixType);   // reset() afterwards
     // Once per control tick.  An engine that is not running only keeps its
     // design and its level up to date.
@@ -115,7 +118,7 @@ private:
     std::array<dsp::PitchShifter, 4> grains;
     std::array<float, 4> eIn {}, eOut {};
     float eCoeff = 0.0f;
-    dsp::Ramp shimRamp, dualAmt, reverseAmt, inRamp;
+    dsp::Ramp shimRamp, dualAmt, reverseAmt, inRamp, feed;
     bool forwardRun = false, reverseRun = false, dualRun = false;
 
     LateControl ctl;

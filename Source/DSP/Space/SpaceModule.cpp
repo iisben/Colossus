@@ -33,6 +33,8 @@ void SpaceModule::prepare (double sampleRate)
     plate.prepare (fs, LateReverb::Voice::plate);
     delay.prepare (fs, kMaxDelaySeconds);
     structStep = 1.0f / (0.01f * (float) fs);
+    feedFade = (int) msToSamples (kFeedFadeMs, fs);
+    engageFade = (int) msToSamples (kEngageFadeMs, fs);
     algoStep = 1.0f / (0.12f * (float) fs);
     freezeStep = (float) kTick / (0.1f * (float) fs);
     duckEnv.set (0.005f, 0.25f, fs);
@@ -106,6 +108,8 @@ void SpaceModule::reset()
         r->reset (r->target);
     dLoMult = dHiMult = dLoX = dHiX = dLowCut = dHiCut = dAir = dDirect = -1.0f;
     settle = true;
+    fresh = true;
+    revFeed.reset (1.0f);
 }
 
 void SpaceModule::designFilters (float loMult, float hiMult, float loX, float hiX, float lowCutHz, float hiCutHz, float airHz, float directHz)
@@ -288,6 +292,12 @@ float SpaceModule::swellStep (const AnalysisFrame& a) noexcept
 
 void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) noexcept
 {
+    // A reverb or delay that comes on in the middle of a sound lets its input
+    // in over kEngageFadeMs.  Not at the start of playback: there its first
+    // sound reaches it in full.
+    const int fadeIn = fresh ? 0 : engageFade;
+    fresh = false;
+
     if (enable.idle())
     {
         wasIdle = revIdle = dlyIdle = convIdle = true;
@@ -304,10 +314,14 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
     const bool revRun = ! revEnable.idle();
     const bool dlyRun = ! dlyEnable.idle();
     if (revRun && revIdle)
+    {
         resetReverb();
+        revFeed.reset (fadeIn > 0 ? 0.0f : 1.0f);
+        revFeed.set (1.0f, fadeIn);
+    }
     revIdle = ! revRun;
     if (dlyRun && dlyIdle)
-        delay.reset();
+        delay.reset (fadeIn);
     dlyIdle = ! dlyRun;
     const bool convRun = revRun && ! convEnable.idle();
     if (convRun && convIdle)
@@ -328,12 +342,14 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
         // Pre-delay (smoothed, Hermite-interpolated).
         for (int i = 0; i < n; ++i)
         {
-            preL.push (L[i]);
-            preR.push (R[i]);
+            const float rf = revFeed.next();
+            const float xl = rf * L[i], xr = rf * R[i];
+            preL.push (xl);
+            preR.push (xr);
             preCur = preTarget + preA * (preCur - preTarget);
             const float d = std::max (0.0f, preCur);
-            pL[(size_t) i] = d < 1.0f ? L[i] : preL.readHermite (d);
-            pR[(size_t) i] = d < 1.0f ? R[i] : preR.readHermite (d);
+            pL[(size_t) i] = d < 1.0f ? xl : preL.readHermite (d);
+            pR[(size_t) i] = d < 1.0f ? xr : preR.readHermite (d);
             if (convRun)
             {
                 const float in = 1.0f - freezeAmt;
@@ -355,18 +371,20 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             cInR[ui] += send * dR[ui];
         }
 
-        // Line-count / matrix change: fade out, switch, reset, fade in.
+        // Line-count / matrix change: fade out, switch, reset, fade in.  The
+        // restarted engine lets its input in over kFeedFadeMs: a sound that
+        // starts at once in empty lines came back as a step from every line.
         if (structFade <= 0.0f && takeStructure())
-            fdn.reset();
+            fdn.reset (feedFade);
         // Algorithm change: start the incoming engine from silence, crossfade.
         if (algoTarget == 0 && ! fdnActive)
         {
-            fdn.reset();
+            fdn.reset (feedFade);
             fdnActive = true;
         }
         if (algoTarget == 1 && ! plateActive)
         {
-            plate.reset();
+            plate.reset (feedFade);
             plateActive = true;
         }
         if (fdnActive)
@@ -388,8 +406,10 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             structFade = switching ? std::max (0.0f, structFade - structStep) : std::min (1.0f, structFade + structStep);
             algoFade = algoTarget == 1 ? std::min (1.0f, algoFade + algoStep) : std::max (0.0f, algoFade - algoStep);
             const float lg = lateGain.next(), pg = plateGain.next();
-            const float wF = fdnActive ? std::sqrt (1.0f - algoFade) * lg * structFade : 0.0f;
-            const float wP = plateActive ? std::sqrt (algoFade) * pg : 0.0f;
+            float aF, aP;
+            equalPower (algoFade, aF, aP);
+            const float wF = fdnActive ? aF * lg * structFade : 0.0f;
+            const float wP = plateActive ? aP * pg : 0.0f;
             float l = (fdnActive ? wF * rL[ui] : 0.0f) + (plateActive ? wP * qL[ui] : 0.0f);
             float r = (fdnActive ? wF * rR[ui] : 0.0f) + (plateActive ? wP * qR[ui] : 0.0f);
             l = tcHi[0].process (tcLo[0].process (l));
@@ -398,7 +418,8 @@ void SpaceModule::process (float* L, float* R, int n, const AnalysisView& an) no
             const float blend = convEnable.next() * convLevel.next();
             if (convRun)
             {
-                const float wA = std::sqrt (1.0f - blend), wC = std::sqrt (blend);
+                float wA, wC;
+                equalPower (blend, wA, wC);
                 l = wA * l + wC * cL[ui];
                 r = wA * r + wC * cR[ui];
             }

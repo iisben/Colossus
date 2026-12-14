@@ -17,7 +17,8 @@ namespace colossus
 // The textures are not latency compensated (they are clouds); the module adds
 // no reported latency.  Mix is equal-power (dry cos, texture sin).
 // Window / mode changes fade the spectral texture out (40 ms), reconfigure,
-// and let it rebuild.
+// and let the input back in over 40 ms while the texture rebuilds (an input
+// that started at once put a step into the first frame, heard one window later).
 class TimeModule
 {
 public:
@@ -28,7 +29,7 @@ public:
     float getTailSeconds() const noexcept { return tail; }
 
 private:
-    void applyConfig() noexcept;
+    void applyConfig (bool fadeIn) noexcept;
     void resetEngines() noexcept;
 
     double fs = 48000.0;
@@ -37,6 +38,7 @@ private:
     bool wasIdle = true;
     bool settle = true;   // nothing processed since reset(): no fades
     dsp::Ramp feed;       // level of what the engines hear (see kFeedFadeMs)
+    dsp::Ramp specFeed;   // what the spectral engines hear after a window / mode change
 
     SpectralEngine spec[3];
     bool specActive[3] { false, true, false };

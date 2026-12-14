@@ -23,11 +23,18 @@ struct DelayControl
 // first repeat is filtered too, each later one darker), slow sine + drift
 // modulation of the read position, and a non-expansive soft saturator.  With
 // feedback <= 0.95 and |H| <= 1 the loop is unconditionally stable.
+// A mode change runs the old and the new pattern together for 15 ms and
+// crossfades both what is read and what is written: a line that was fed by one
+// pattern and then at once by the other returned the seam as a step one delay
+// time later.  Crossfading the writes keeps the loop stable (the blended
+// feedback matrix has norm <= feedback).
 class StereoDelay
 {
 public:
     void prepare (double fs, float maxSeconds);
-    void reset();
+    // fadeIn > 0 (samples): the input fades in (a delay switched on in the
+    // middle of a sound would otherwise return the sound's start as a step).
+    void reset (int fadeIn = 0);
     void setControl (const DelayControl& c);
     void process (const float* inL, const float* inR, float* outL, float* outR, int n) noexcept;
     float getTailSeconds() const noexcept { return tailSeconds; }
@@ -41,10 +48,10 @@ private:
     dsp::SVF hp[2], lp[2];
     float dLow = -1.0f, dHigh = -1.0f;
     float timeCur = 0.0f, timeTarget = 0.0f, timeA = 0.0f, maxTime = 0.0f;
-    dsp::Ramp fb, modDepth;
+    dsp::Ramp fb, modDepth, feed;
     float lfoPhase = 0.0f, lfoInc = 0.0f;
     dsp::DriftLFO drift[2];
-    int mode = 1, pendingMode = 1;
-    float modeFade = 1.0f, modeStep = 0.001f, tailSeconds = 1.0f;
+    int mode = 1, pendingMode = 1, fromMode = 1;
+    float modeFade = 1.0f, modeStep = 0.001f, tailSeconds = 1.0f;   // modeFade: weight of `mode` against `fromMode`
 };
 } // namespace colossus

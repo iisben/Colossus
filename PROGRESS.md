@@ -263,6 +263,13 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
 - Eight presets in a new category, *Recorded Spaces* (two per place; 106 presets in all), 2.9 to 7.2 % of one core.
 - Installed on 12 December 2026 (VST3, AU, Standalone); pluginval strictness 10 passes on the installed VST3 and AU, and
   `auval -v aufx Clss Bnra` passes. The version before is kept in `Backup/` (outside git).
+- 13 December 2026: the clicks that switches and lists still made during playback are fixed (reverb algorithm, lines
+  and matrix, delay mode, TIME's window and blur mode, the resonator chord, the decorrelator type, WIDTH, reverb,
+  delay and convolution coming on). Measured as the largest second difference of a steady 60 Hz tone: the worst went
+  from -6.6 dB (WIDTH on, loud tone) and -19 dB (TIME's window) to -56 dB or quieter everywhere; see
+  [docs/QUALITY.md](docs/QUALITY.md), section 10. The search is a hidden test (`[.clicksearch]`,
+  Tests/ClickSearchTests.cpp), the result a permanent one ("Lists and switches change without a step"). CPU is
+  unchanged within the run-to-run spread (default preset 2.2 %, worst preset 9.0 %, stress case 15.1 %).
 - Open: a listening pass (nobody has heard it yet) and a session in a DAW. Nothing was pushed.
 
 ## Milestones

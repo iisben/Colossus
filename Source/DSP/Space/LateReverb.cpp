@@ -145,8 +145,10 @@ void LateReverb::setStructure (int numLines, int matrixType)
     }
 }
 
-void LateReverb::reset()
+void LateReverb::reset (int fadeIn)
 {
+    feed.reset (fadeIn > 0 ? 0.0f : 1.0f);
+    feed.set (1.0f, fadeIn);
     for (auto& l : lines) l.reset();
     for (auto& l : scatter) l.reset();
     for (auto& d : diffusers) d.ring.reset();
@@ -303,7 +305,7 @@ template <int kN> void LateReverb::run (const float* xL, const float* xR, float*
     // Input: gain, dispersion (plate), diffusion.
     for (int s = 0; s < n; ++s)
     {
-        const float g = inRamp.next();
+        const float g = inRamp.next() * feed.next();
         in[0][s] = g * xL[s];
         in[1][s] = g * xR[s];
     }

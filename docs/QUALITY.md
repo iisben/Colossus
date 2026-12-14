@@ -290,3 +290,40 @@ presets and the space of two, now the Tunnel instead of the Silo (Catacomb Room,
 
 Nobody has listened to any of this yet. `Listening/` in the project folder (not in git) has 25 before-and-after pairs at
 equal loudness: `Listen.html` plays them with instant switching and a blind mode, `WAV/` holds the same files.
+
+## 10. Switches and lists during playback
+
+A list or switch changed while sound plays must not click. The measure: a steady 60 Hz tone plays, the control is
+moved, and the largest second difference of the output in the 0.8 s after the move is taken (a steady tone's is below
+-80 dB; a step shows up in it directly, so the number says how loud the click is). Three tones were used: wide
+(0.3 / 0.15), side-heavy (0.3 / -0.24) and loud (0.96 / 0.8). The search is a hidden test
+(`COLOSSUS_CLICK=all ColossusTests "[.clicksearch]"`, Tests/ClickSearchTests.cpp).
+
+Before, the fades that covered each switch were in place, but the engine behind it restarted on a sound that started
+at once, and its lines returned that step later, after the fade was over: one line length later in the reverb, one
+delay time later in the delay, one window later in TIME, 12 ms later in the Haas line. Now every restarted engine lets
+its input in over 10 ms (TIME: 40 ms), the delay crossfades what it writes as well as what it reads, the resonator
+glides its loop coefficients, equal-power blends use sine and cosine instead of square roots, and a reverb or delay
+switched on in the middle of a sound lets its input in over 2 ms.
+
+| Switch or list | wide, before -> after | side-heavy, before -> after |
+|---|---|---|
+| WIDTH on | -18 -> -68 dB | -24 -> -62 dB |
+| TIME: Window | -26 -> -78 dB | -22 -> -73 dB |
+| TIME: Blur Mode | -29 -> -81 dB | -23 -> -76 dB |
+| TIME: resonator Chord | -35 -> -83 dB | -29 -> -76 dB |
+| Delay Mode | -42 -> -88 dB | -26 -> -76 dB |
+| Reverb on | -34 -> -70 dB | -25 -> -62 dB |
+| Delay on | -37 -> -71 dB | -44 -> -78 dB |
+| Algorithm (FDN / Plate) | -41 -> -87 dB | -30 -> -78 dB |
+| FDN Lines | -37 -> -67 dB | -25 -> -60 dB |
+| FDN Matrix | -37 -> -68 dB | -30 -> -60 dB |
+| Convolution on / off | -53 -> -77 dB | -45 -> -68 dB |
+| Decorrelator type | -50 -> -82 dB | -56 -> -87 dB |
+| Shimmer Mode | -87 (unchanged) | -78 (unchanged) |
+
+On the loud tone WIDTH on was -6.6 dB (a step of half the signal) and is -57 dB now; the rest of that column is
+-56 dB or quieter once the SAFETY limiter is switched off. With it on, the loud tone drives the limiter, whose own
+gain riding measures around -47 dB: that is its work, not a click. The permanent test "Lists and switches change
+without a step" holds every move in the table below -60 dB (lines and matrix: -54 dB) on the wide and the
+side-heavy tone.

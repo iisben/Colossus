@@ -50,6 +50,10 @@ private:
     LateControl lateCtl;
     int fdnLines = 16, fdnMatrix = 1, pendLines = 16, pendMatrix = 1;
     float structFade = 1.0f, structStep = 0.001f;
+    int feedFade = 0;      // kFeedFadeMs in samples: the input of a restarted late engine fades in
+    int engageFade = 0;    // kEngageFadeMs in samples: the input of a reverb / delay that comes on
+    dsp::Ramp revFeed;     // what the reverb hears (see engageFade)
+    bool fresh = true;     // nothing processed since reset(): no fades
 
     int algoTarget = 0;
     float algoFade = 0.0f, algoStep = 0.001f;

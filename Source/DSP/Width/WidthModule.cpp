@@ -17,6 +17,7 @@ void WidthModule::prepare (double sampleRate)
     allpass.prepare (fs);
     lfoInc = 0.37f / (float) fs;
     guardRel = onePoleCoeff (0.03f, fs);
+    feedFade = (int) msToSamples (kFeedFadeMs, fs);
     reset();
 }
 
@@ -24,6 +25,9 @@ void WidthModule::reset()
 {
     enable.snap();
     wasIdle = ! enable.active();
+    settle = true;
+    for (auto* r : { &feed, &velvetFeed, &allpassFeed })
+        r->reset (1.0f);
     resetState();
     lfoPhase = 0.0f;
     for (auto* r : { &mix, &midGain, &sideGain, &width, &loW, &hiW, &haasAmt, &decorAmt, &monoAmt, &classicAmt, &typeFade })
@@ -97,9 +101,17 @@ void WidthModule::updateControl (const ParamEngine& pe, bool engaged)
         // Engine switch: the incoming engine starts clean (unless a quick
         // switch-back finds it still sounding) and is cross-faded in.
         if (newType == 0 && typeFade.cur >= 1.0f)
+        {
             velvet.reset();
+            velvetFeed.reset (0.0f);
+            velvetFeed.set (1.0f, feedFade);
+        }
         else if (newType == 1 && typeFade.cur <= 0.0f)
+        {
             allpass.reset();
+            allpassFeed.reset (0.0f);
+            allpassFeed.set (1.0f, feedFade);
+        }
         type = newType;
         typeFade.set (type == 0 ? 0.0f : 1.0f, (int) (0.05 * fs));
     }
@@ -124,6 +136,10 @@ void WidthModule::updateControl (const ParamEngine& pe, bool engaged)
 
 void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) noexcept
 {
+    // Only in the middle of playback: its first sound reaches the lines in full.
+    const int fadeIn = settle ? 0 : feedFade;
+    settle = false;
+
     if (enable.idle())
     {
         wasIdle = true;
@@ -132,6 +148,8 @@ void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) no
     if (wasIdle)
     {
         resetState();
+        feed.reset (0.0f);
+        feed.set (1.0f, fadeIn);
         wasIdle = false;
     }
     // A high-pass that is not in use stands still.  It is kept clear, or the
@@ -163,7 +181,8 @@ void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) no
         s = lw * sLo + hw * (s - sLo);
 
         // Haas: delayed mid injected into the side (mono-safe) or classic R delay.
-        midLine.push (m);
+        const float fd = feed.next();
+        midLine.push (fd * m);
         const float ha = haasAmt.next();
         const float tMs = haasTime.lp (haasMs);
         lfoPhase += lfoInc;
@@ -180,15 +199,16 @@ void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) no
         const float tr = an[i].transient;
         guard = tr > guard ? tr : tr + guardRel * (guard - tr);
         const float tf = typeFade.next();
+        const float vm = velvetFeed.next() * fd * m, am = allpassFeed.next() * fd * m;
         float d;
         if (tf <= 0.0f)
-            d = velvet.process (m);
+            d = velvet.process (vm);
         else if (tf >= 1.0f)
-            d = allpass.process (m);
+            d = allpass.process (am);
         else
         {
-            const float dv = velvet.process (m);
-            d = dv + tf * (allpass.process (m) - dv);
+            const float dv = velvet.process (vm);
+            d = dv + tf * (allpass.process (am) - dv);
         }
         if (da > 0.0f)
             s += da * (1.0f - protect * guard) * decorHP.processHP (d);
@@ -197,7 +217,7 @@ void WidthModule::process (float* L, float* R, int n, const AnalysisView& an) no
         fromMS (m, s, l, r);
 
         // Classic Haas: the right channel is delayed (not mono-safe).
-        rightLine.push (r);
+        rightLine.push (fd * r);
         if (ha > 0.0f && ca > 0.0f)
             r += ha * ca * (rightLine.readHermite (dSamp) - r);
 

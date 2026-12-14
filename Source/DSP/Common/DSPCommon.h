@@ -23,6 +23,16 @@ inline float msToSamples (float ms, double fs) noexcept { return ms * 0.001f * (
 inline float clamp01 (float x) noexcept { return std::min (1.0f, std::max (0.0f, x)); }
 inline float lerp (float a, float b, float t) noexcept { return a + (b - a) * t; }
 
+// Equal-power crossfade weights for x in 0..1: `out` for what leaves, `in`
+// for what arrives.  Sine and cosine, not square roots: sqrt has a vertical
+// tangent at 0, and the end of such a fade was a click.
+inline void equalPower (float x, float& out, float& in) noexcept
+{
+    if (x <= 0.0f)      { out = 1.0f; in = 0.0f; }
+    else if (x >= 1.0f) { out = 0.0f; in = 1.0f; }
+    else                { out = std::cos (0.5f * kPi * x); in = std::sin (0.5f * kPi * x); }
+}
+
 // Bit-level finiteness test (NaN / +-Inf have an all-ones exponent).  Robust even
 // if the build ever enables -ffinite-math-only, where std::isfinite may fold to true.
 inline bool isFinite (float x) noexcept
@@ -90,6 +100,11 @@ struct Ramp
 // fades its input in over this time.  Otherwise it would record the middle of
 // a sound as a step and play that step one delay later.
 constexpr float kFeedFadeMs = 10.0f;
+// A reverb or delay switched on in the middle of a sound lets its input in
+// over this time: long enough that the sound's start is no longer a step when
+// the lines return it (a step of 1 becomes a kink of 1/96 at 48 kHz), short
+// enough to keep the attack of a hit it is switched on for.
+constexpr float kEngageFadeMs = 2.0f;
 
 // One-pole low-pass / complementary high-pass.
 struct OnePole

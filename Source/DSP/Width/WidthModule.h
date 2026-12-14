@@ -30,6 +30,13 @@ private:
     double fs = 48000.0;
     dsp::Enabler enable;
     bool wasIdle = true;
+    bool settle = true;   // nothing processed since reset(): no fades
+    // What the delay lines and the decorrelators hear fades in (kFeedFadeMs)
+    // when they start in the middle of a sound: a module that re-engages, and
+    // a decorrelator that takes over.  Otherwise the Haas delay returned the
+    // sound's abrupt start one delay time later.
+    dsp::Ramp feed, velvetFeed, allpassFeed;
+    int feedFade = 0;
     dsp::Ramp mix, midGain, sideGain, width, loW, hiW, haasAmt, decorAmt;
     // Switch fades (set only when the switch changes, so they land exactly):
     // mono input, classic Haas, decorrelator engine (0 velvet .. 1 all-pass).

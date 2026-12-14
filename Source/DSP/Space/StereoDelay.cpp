@@ -26,8 +26,10 @@ void StereoDelay::prepare (double sampleRate, float maxSeconds)
     reset();
 }
 
-void StereoDelay::reset()
+void StereoDelay::reset (int fadeIn)
 {
+    feed.reset (fadeIn > 0 ? 0.0f : 1.0f);
+    feed.set (1.0f, fadeIn);
     for (int c = 0; c < 2; ++c)
     {
         line[c].reset();
@@ -35,7 +37,7 @@ void StereoDelay::reset()
         lp[c].reset();
     }
     timeCur = timeTarget;
-    mode = pendingMode;
+    mode = fromMode = pendingMode;
     modeFade = 1.0f;
     lfoPhase = 0.0f;
     drift[0].prepare (0x51ed27u);
@@ -74,19 +76,18 @@ void StereoDelay::process (const float* inL, const float* inR, float* outL, floa
     for (int i = 0; i < n; ++i)
     {
         timeCur = timeTarget + timeA * (timeCur - timeTarget);
-        if (pendingMode != mode)
+        // A mode change crossfades the patterns; one that arrives during a
+        // crossfade waits for it to finish.
+        if (modeFade >= 1.0f && pendingMode != mode)
         {
-            modeFade -= modeStep;
-            if (modeFade <= 0.0f)
-            {
-                modeFade = 0.0f;
-                mode = pendingMode;
-            }
+            fromMode = mode;
+            mode = pendingMode;
+            modeFade = 0.0f;
         }
-        else
-            modeFade = std::min (1.0f, modeFade + modeStep);
+        const float x = modeFade = std::min (1.0f, modeFade + modeStep);
 
-        const float f = fb.next(), md = modDepth.next();
+        const float f = fb.next(), md = modDepth.next(), fd = feed.next();
+        const float xL = fd * inL[i], xR = fd * inR[i];
         lfoPhase += lfoInc;
         if (lfoPhase >= 1.0f)
             lfoPhase -= 1.0f;
@@ -95,39 +96,64 @@ void StereoDelay::process (const float* inL, const float* inR, float* outL, floa
         const float tL = std::max (1.0f, timeCur - 1.0f + mL);
         const float tR = std::max (1.0f, timeCur - 1.0f + mR);
 
-        float oL = 0.0f, oR = 0.0f;
-        if (mode == 0)
-        {
-            oL = line[0].readHermite (tL);
-            oR = line[1].readHermite (tR);
-            line[0].push (loop (0, inL[i] + f * oL));
-            line[1].push (loop (1, inR[i] + f * oR));
-        }
-        else if (mode == 1)
-        {
-            oL = line[0].readHermite (tL);
-            oR = line[1].readHermite (tR);
-            line[0].push (loop (0, 0.5f * (inL[i] + inR[i]) + f * oR));
-            line[1].push (loop (1, f * oL));
-        }
-        else
-        {
-            float last = 0.0f;
+        // Every pattern reads both lines at the delay time; Multitap also at
+        // 1/4, 2/4 and 3/4 of it (its last tap is the full time).
+        const float oL = line[0].readHermite (tL);
+        const float oR = line[1].readHermite (tR);
+        float tapL = 0.0f, tapR = 0.0f;
+        if (mode == 2 || (x < 1.0f && fromMode == 2))
             for (int t = 0; t < 4; ++t)
             {
-                const float e = line[0].readHermite (std::max (1.0f, timeCur * kTapFrac[t] - 1.0f + mL));
+                const float e = t == 3 ? oL : line[0].readHermite (std::max (1.0f, timeCur * kTapFrac[t] - 1.0f + mL));
                 const float g = kTapGain[t] * 0.8f;
-                oL += g * std::sqrt (0.5f * (1.0f - kTapPan[t])) * e;
-                oR += g * std::sqrt (0.5f * (1.0f + kTapPan[t])) * e;
-                last = e;
+                tapL += g * std::sqrt (0.5f * (1.0f - kTapPan[t])) * e;
+                tapR += g * std::sqrt (0.5f * (1.0f + kTapPan[t])) * e;
             }
-            line[0].push (loop (0, 0.5f * (inL[i] + inR[i]) + f * last));
-            // The other line is not heard here.  It keeps running on silence,
-            // or its old echoes would return when the mode changes back.
-            line[1].push (loop (1, 0.0f));
+        const float mono = 0.5f * (xL + xR);
+
+        // What a pattern plays, and what it writes into the two lines.
+        auto pattern = [&] (int pat, float& yL, float& yR, float& w0, float& w1) noexcept
+        {
+            if (pat == 0)
+            {
+                yL = oL;
+                yR = oR;
+                w0 = xL + f * oL;
+                w1 = xR + f * oR;
+            }
+            else if (pat == 1)
+            {
+                yL = oL;
+                yR = oR;
+                w0 = mono + f * oR;
+                w1 = f * oL;
+            }
+            else
+            {
+                yL = tapL;
+                yR = tapR;
+                w0 = mono + f * oL;
+                // The other line is not heard here.  It keeps running on
+                // silence, or its old echoes would return when the mode
+                // changes back.
+                w1 = 0.0f;
+            }
+        };
+        float yL, yR, w0, w1;
+        pattern (mode, yL, yR, w0, w1);
+        if (x < 1.0f)
+        {
+            float yL0, yR0, w00, w10;
+            pattern (fromMode, yL0, yR0, w00, w10);
+            yL = yL0 + x * (yL - yL0);
+            yR = yR0 + x * (yR - yR0);
+            w0 = w00 + x * (w0 - w00);
+            w1 = w10 + x * (w1 - w10);
         }
-        outL[i] = oL * modeFade;
-        outR[i] = oR * modeFade;
+        line[0].push (loop (0, w0));
+        line[1].push (loop (1, w1));
+        outL[i] = yL;
+        outR[i] = yR;
     }
 }
 } // namespace colossus

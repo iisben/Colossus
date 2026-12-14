@@ -38,7 +38,7 @@ void ResonatorBank::prepare (double sampleRate)
     reset();
 }
 
-void ResonatorBank::reset() noexcept
+void ResonatorBank::reset (bool softStart) noexcept
 {
     for (auto& side : comb)
         for (auto& c : side)
@@ -46,6 +46,9 @@ void ResonatorBank::reset() noexcept
             c.line.reset();
             c.lp = 0.0f;
             c.d = c.dTarget;
+            c.gNow = c.g;
+            c.aNow = c.a;
+            c.inNow = softStart ? 0.0f : c.inGain;
         }
     for (int i = 0; i < kMaxNotes; ++i)
         noteGain[i] = noteTarget[i];
@@ -61,7 +64,11 @@ void ResonatorBank::set (int rootNote, int chord, float decaySeconds, float brig
     {
         const bool wake = i < ch.count && noteGain[i] <= 0.0f && noteTarget[i] <= 0.0f;
         noteTarget[i] = i < ch.count ? 1.0f : 0.0f;
-        const int note = rootNote + (i < ch.count ? ch.semis[i] : 0);
+        // A note that leaves keeps its tuning while it fades (retuning it to
+        // the root, as before, moved its loop gain against a loud resonance).
+        if (i >= ch.count)
+            continue;
+        const int note = rootNote + ch.semis[i];
         for (int s = 0; s < 2; ++s)
         {
             auto& c = comb[s][i];
@@ -81,6 +88,9 @@ void ResonatorBank::set (int rootNote, int chord, float decaySeconds, float brig
                 c.line.reset();
                 c.lp = 0.0f;
                 c.d = c.dTarget;
+                c.gNow = c.g;
+                c.aNow = c.a;
+                c.inNow = 0.0f;   // the input glides in: a sound that starts at once would circle the loop as a step
             }
         }
     }
@@ -100,12 +110,15 @@ void ResonatorBank::process (const float* inL, const float* inR, float* outL, fl
             {
                 auto& c = comb[s][k];
                 c.d = c.dTarget + glide * (c.d - c.dTarget);
+                c.gNow = c.g + glide * (c.gNow - c.g);
+                c.aNow = c.a + glide * (c.aNow - c.a);
+                c.inNow = c.inGain + glide * (c.inNow - c.inGain);
                 // After push, read(0) is the newest sample: a delay of d
                 // samples relative to the sample about to be written is d - 1.
                 const float fb = c.line.readHermite (c.d - 1.0f);
-                c.lp = fb + c.a * (c.lp - fb);
+                c.lp = fb + c.aNow * (c.lp - fb);
                 const float x = s == 0 ? inL[i] : inR[i];
-                const float y = 2.0f * fastTanh (0.5f * (c.inGain * x + c.g * c.lp));
+                const float y = 2.0f * fastTanh (0.5f * (c.inNow * x + c.gNow * c.lp));
                 c.line.push (y);
                 (s == 0 ? yl : yr) += noteGain[k] * y;
             }

@@ -41,16 +41,17 @@ void TimeModule::reset()
     enable.snap();
     wasIdle = ! enable.active();
     if (curMode != wantMode || curWindow != wantWindow)
-        applyConfig();
+        applyConfig (false);
     resetEngines();
     settle = true;
     feed.reset (1.0f);
+    specFeed.reset (1.0f);
     specFade = reconfig ? 0.0f : 1.0f;
     for (auto* r : { &specGain, &grainGain, &resGain, &dryW, &wetW })
         r->reset (r->target);
 }
 
-void TimeModule::applyConfig() noexcept
+void TimeModule::applyConfig (bool fadeIn) noexcept
 {
     const int base = 11 + wantWindow + rateShift;
     if (wantMode == 0)
@@ -75,6 +76,13 @@ void TimeModule::applyConfig() noexcept
     curMode = wantMode;
     curWindow = wantWindow;
     reconfig = false;
+    // The engines are empty: their input comes back over the same 40 ms their
+    // output took to leave, or the first frame holds a sound that starts at once.
+    if (fadeIn)
+    {
+        specFeed.reset (0.0f);
+        specFeed.set (1.0f, (int) (0.04 * fs));
+    }
 }
 
 void TimeModule::updateControl (const ParamEngine& pe, bool engaged)
@@ -86,7 +94,7 @@ void TimeModule::updateControl (const ParamEngine& pe, bool engaged)
     // Reconfigure only on a tick boundary (block-size independent), once the
     // spectral texture has faded out.
     if (reconfig && specFade <= 0.0f)
-        applyConfig();
+        applyConfig (true);
     if (wantMode != curMode || wantWindow != curWindow)
         reconfig = true;
 
@@ -142,12 +150,14 @@ void TimeModule::process (float* L, float* R, int n) noexcept
         wasIdle = true;
         return;
     }
+    bool started = false;   // the module itself comes on: `feed` fades everything in
     if (wasIdle)
     {
         resetEngines();
         feed.reset (0.0f);
         feed.set (1.0f, fadeIn);
         wasIdle = false;
+        started = true;
     }
 
     for (int off = 0; off < n; off += kTick)
@@ -164,9 +174,16 @@ void TimeModule::process (float* L, float* R, int n) noexcept
             xR[i] = f * r[i];
         }
 
+        float sxL[kTick], sxR[kTick];
+        for (int i = 0; i < m; ++i)
+        {
+            const float sf = specFeed.next();
+            sxL[i] = sf * xL[i];
+            sxR[i] = sf * xR[i];
+        }
         for (int e = 0; e < 3; ++e)
             if (specActive[e])
-                spec[e].process (xL, xR, sL, sR, m);
+                spec[e].process (sxL, sxR, sL, sR, m);
 
         // The grain buffer always records, so a cloud starts with history.
         grains.process (xL, xR, gL, gR, m, grainGain.target > 0.0f);
@@ -174,7 +191,9 @@ void TimeModule::process (float* L, float* R, int n) noexcept
         const bool resWanted = resGain.target > 0.0f || resGain.cur > 0.0f;
         if (resWanted && ! resRunning)
         {
-            res.reset();
+            // Turned up in the middle of a sound: its input glides in.  Not at
+            // the start of playback or with the module: a hit reaches it in full.
+            res.reset (fadeIn > 0 && ! started);
             resRunning = true;
         }
         else if (! resWanted)

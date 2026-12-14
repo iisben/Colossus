@@ -29,9 +29,9 @@
 - Late-field level normalised by sqrt(N(1-g^2)/2) (equal wet power for stationary input at any decay) times a gentle (RT60/2)^0.12 bloom.
 - Distance knob: dry -55 %, wet late +60 %, ER +50 %, pre-delay -70 %, direct-path HF roll-off to ~4.4 kHz, air absorption on the wet.
 - SPACE mix law: dry stays at unity up to 50 % (min(1, 2(1-m))), wet reaches unity at 50 % (min(1, 2m)) — reverb-style mix.
-- Changing FDN line count or matrix fades the wet out (10 ms), rebuilds, fades in — no clicks.
+- Changing FDN line count or matrix fades the wet out (10 ms), rebuilds, fades in; the rebuilt engine lets its input in over 10 ms (lines filled with a sound that started at once returned that step one line length later).
 - Plate tank sizes scale with Size (0.35–1.5x), decay per stage from RT60 (applied 4x per figure-8 trip); damping pole solved so the band at hiX decays with RT60 x hiMult.
-- FDN <-> plate change crossfades both engines (equal power, 120 ms); the incoming engine starts from silence.
+- FDN <-> plate change crossfades both engines (equal power, 120 ms); the incoming engine starts from silence with its input fading in over 10 ms. Equal-power blends (this one, convolution against the late field) use sine and cosine, not square roots: sqrt has a vertical tangent at 0, and the end of such a fade clicked.
 - Dual shimmer in the FDN shifts a second orthogonal subspace down instead of averaging up+down (averaging lost 3 dB per pass; summing would be expansive at LF).
 - Reverb level normalisation uses the un-frozen loop gain (freeze must not change the level).
 - Freeze ramps over 100 ms at control rate; early reflections are muted while frozen.
@@ -66,7 +66,7 @@
 - Window sizes Small..Colossal = 2^11..2^15 at 48 kHz (scaled with rate). MultiRes: 3 bands split at 250 Hz / 2.5 kHz, windows x2 / x1 / x1/4, bands not delay-aligned (cloud blooms low-last).
 - Smear = per-bin peak hold with 60 dB release 0.1..30 s; the power average lengthens with the hold (coef 2/sqrt(frames), 0.15..0.5) so steady inputs keep their level (+0.6 dB at max).
 - Spectral freeze captures the held spectrum and cross-fades (~250 ms) to it; while frozen the spectral level goes to 100 % even if Blur is lower.
-- Window/mode changes: spectral texture fades out 40 ms, reconfigures on a control-tick boundary, rebuilds from silence.
+- Window/mode changes: spectral texture fades out 40 ms, reconfigures on a control-tick boundary, rebuilds from silence with its input fading back in over 40 ms (a sound that started at once put a step into the first frame, heard one window later).
 - Granular: 5 s stereo ring, 48 voices, Hann grains, jittered onsets, each grain reads L or R at random, pitch range clamped -36..+24 st, dense clouds normalised by sqrt(0.375*overlap).
 - Resonator: per-note feedback combs (L/R -/+1.5 cents), loop low-pass relative to pitch (brightness), phase-delay tuning compensation, soft clip in loop; Dark Cluster = 0,1,6,7; Phrygian = full mode (7 notes).
 - Modulation offsets are added after parameter smoothing (base + macro are smoothed; LFO/env shapes pass intact); floors/ceilings bound both.
@@ -180,3 +180,4 @@ Measurements, before and after, are in [docs/QUALITY.md](docs/QUALITY.md). The d
 - Recording noise is replaced by a falling tail instead of being faded out: a fade shortens the decay, and the noise would be heard behind every quiet passage.
 - High Decay makes up for only half the energy that the highs lose. Full compensation made a darker setting start brighter.
 - FFT tables are shared by all modules and instances. Making them anew in every `prepare()` cost 2.5 MB that macOS did not take back each time.
+- Switches and lists (December 2026): an engine that restarts in the middle of a sound lets its input in instead of starting on the sound at once; otherwise its lines return the sound's abrupt start as a step, after the fade that covered the switch is over. This holds for the late reverb (lines, matrix, algorithm), the Haas lines and the decorrelators of WIDTH, the spectral engines of TIME (40 ms, as long as their output fade) and the resonator (its input and loop coefficients glide like its tuning). The delay crossfades what it writes into its lines as well as what it reads, so the seam between two modes never comes back one delay time later. A reverb or delay switched on in the middle of a sound lets its input in over 2 ms (`kEngageFadeMs`): long enough to turn a step into a kink 40 dB quieter, short enough to keep the attack of a hit it is switched on for (the earlier decision, no input fade at all, left a click 24 dB below a sustained sound). On loud material the SAFETY limiter's own gain riding sits around -47 dB in this measure; that is its work, not a click.
