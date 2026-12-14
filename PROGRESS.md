@@ -274,7 +274,11 @@ freeze and grains. The factory presets were adjusted to match. New controls: *Ke
   `auval -v aufx Clss Bnra` passes.
 - 14 December 2026: the standalone app was dropped (VST3 and AU only), the build made portable, and a GitHub Actions
   workflow builds on macOS, Windows and Linux. Published to GitHub (iisben/Colossus) with a release page.
-- Open: a listening pass (nobody has heard it yet) and a session in a DAW.
+- 14 December 2026, 1.0.1: a Windows user reported dropouts in FL Studio. The sanitizers found the grain reader
+  reading one row past its interpolation table when a fractional position rounded up to 1 in single precision (rare,
+  harmless on the Mac, garbage on Windows). Fixed; a new test steps through every preset while audio plays.
+- Open: a listening pass (nobody has heard it yet) and a session in a DAW; the Windows and Linux builds have not been
+  tried in a DAW by us.
 
 ## Milestones
 
